@@ -38,6 +38,8 @@ module.exports = {
         'react': {
             version: '16.2' // Prevent 16.3 lifecycle method errors
         },
+        // These packages ship sources that need their own Babel setup, so the import plugin cannot parse them.
+        'import/ignore': ['node_modules/(scratch-paint|react-virtualized)/'],
         'import/resolver': {
             webpack: {
                 config: path.resolve(__dirname, '../webpack.config.js')

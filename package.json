@@ -32,7 +32,7 @@
     "test": "npm run test:lint && npm run test:unit && npm run build && npm run test:integration",
     "test:integration": "jest --maxWorkers=4 test[\\\\/]integration",
     "test:lint": "eslint . --ext .js,.jsx",
-    "test:unit": "jest test[\\\\/]unit[\\\\/]addons test[\\\\/]unit[\\\\/]util[\\\\/]engine-versions",
+    "test:unit": "jest test[\\\\/]unit",
     "test:smoke": "jest --runInBand test[\\\\/]smoke",
     "watch": "webpack --colors --watch"
   },
@@ -158,40 +158,6 @@
     "webpack-dev-server": "3.11.2",
     "wrangler": "4.121.0",
     "yauzl": "2.10.0"
-  },
-  "jest": {
-    "setupFiles": [
-      "raf/polyfill",
-      "<rootDir>/test/helpers/jsdom-globals.js",
-      "<rootDir>/test/helpers/enzyme-setup.js"
-    ],
-    "testEnvironmentOptions": {
-      "customExportConditions": [
-        "node",
-        "node-addons"
-      ]
-    },
-    "testPathIgnorePatterns": [
-      "src/test.js",
-      "<rootDir>/.engine-cache/",
-      "<rootDir>/scratch-blocks/",
-      "<rootDir>/scratch-render/",
-      "<rootDir>/scratch-vm/"
-    ],
-    "modulePathIgnorePatterns": [
-      "<rootDir>/.engine-cache/"
-    ],
-    "moduleNameMapper": {
-      "^scratch-render/src/(.*)$": "<rootDir>/scratch-render/src/$1",
-      "^cheerio$": "<rootDir>/test/__mocks__/cheerio.js",
-      "^scratch-audio$": "<rootDir>/node_modules/scratch-audio/src/index.js",
-      "^!arraybuffer-loader!.*$": "<rootDir>/test/__mocks__/arraybuffer-loader-mock.js",
-      "^!raw-loader!.*$": "<rootDir>/test/__mocks__/raw-loader-mock.js",
-      "\\.(jpg|jpeg|png|gif|eot|otf|webp|svg|ttf|woff|woff2|mp4|webm|wav|mp3|m4a|aac|oga|wasm)$": "<rootDir>/test/__mocks__/fileMock.js",
-      "\\.(vert|frag)$": "<rootDir>/test/__mocks__/fileMock.js",
-      "\\.(css|less)$": "<rootDir>/test/__mocks__/styleMock.js",
-      "editor-msgs(\\.js)?$": "<rootDir>/test/__mocks__/editor-msgs-mock.js"
-    }
   },
   "overrides": {
     "webpack@4.47.0": {

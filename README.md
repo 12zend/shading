@@ -80,11 +80,11 @@ shading.app へのデプロイは GitHub Actions（`.github/workflows/deploy-clo
 ```bash
 npm run test:lint
 npm run test:unit
-npx jest test/unit/plugins test/unit/util
 ```
 
-`npm run test:unit` は addons のテストのみを実行します。プラグインとエフェクトのテストは、隣に置いた
-shading-plugins のチェックアウト（または `SHADING_PLUGINS_DIR`）から公式プラグインを読み込みます。
+`npm run test:unit` は `test/unit` のすべてのテストを実行します（CI でも同じものを実行します）。プラグインとエフェクトの
+テストは、隣に置いた shading-plugins のチェックアウト（または `SHADING_PLUGINS_DIR`）から公式プラグインを読み込みます。
+チェックアウトがない場合は、そのテストだけを除外し、除外した数を表示します（[jest.config.js](jest.config.js)）。
 
 ## License
 
