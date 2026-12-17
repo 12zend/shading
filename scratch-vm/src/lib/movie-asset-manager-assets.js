@@ -162,21 +162,6 @@ const MovieAssetManagerAssetMethods = {
         return costumes[this.getCostumeGroupFrameNumber(group, frame) - 1] || null;
     },
 
-    getCostumeIndexForObjectDraw (target, costume, fallbackName = null) {
-        const original = getOriginalTarget(target);
-        const costumes = target && typeof target.getCostumes === 'function' ? target.getCostumes() :
-            original && typeof original.getCostumes === 'function' ? original.getCostumes() : [];
-        if (costume && costumes.length) {
-            const assetIndex = costumes.findIndex(item => item.assetId && item.assetId === costume.assetId);
-            if (assetIndex >= 0) return assetIndex;
-            const objectIndex = costumes.indexOf(costume);
-            if (objectIndex >= 0) return objectIndex;
-        }
-        if (typeof target.getCostumeIndexByName !== 'function') return -1;
-        if (fallbackName !== null) return target.getCostumeIndexByName(String(fallbackName));
-        return costume ? target.getCostumeIndexByName(String(costume.name)) : -1;
-    },
-
     createCostumeGroup (targetOrId, requestedCostumeAssetIds, requestedName) {
         const target = typeof targetOrId === 'string' && this.runtime &&
             typeof this.runtime.getTargetById === 'function' ?
@@ -222,22 +207,6 @@ const MovieAssetManagerAssetMethods = {
         this.costumeGroups.set(targetId, groups);
         this.changedCostumeGroups(targetId);
         return true;
-    },
-
-    renameCostumeGroup (targetOrId, index, requestedName) {
-        const target = typeof targetOrId === 'string' && this.runtime &&
-            typeof this.runtime.getTargetById === 'function' ?
-            this.runtime.getTargetById(targetOrId) : targetOrId;
-        const original = getOriginalTarget(target);
-        const targetId = original && original.id ? original.id : targetOrId;
-        const groups = this.getCostumeGroups(targetId).slice();
-        if (!groups[index]) return '';
-        const usedNames = groups.filter((item, itemIndex) => itemIndex !== index).map(item => item.name);
-        const name = unusedName(String(requestedName || '').trim() || 'Costume group', usedNames);
-        groups[index] = {...groups[index], name};
-        this.costumeGroups.set(targetId, groups);
-        this.changedCostumeGroups(targetId);
-        return name;
     },
 
     removeCostumeFromGroups (targetOrId, assetId) {

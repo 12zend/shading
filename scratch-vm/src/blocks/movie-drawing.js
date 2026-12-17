@@ -100,10 +100,6 @@ class MovieDrawingCommands {
         return MathUtil.clamp(value, 0, 100);
     }
 
-    _alphaToTransparency (alpha) {
-        return (1.0 - alpha) * 100.0;
-    }
-
     _transparencyToAlpha (transparency) {
         return 1.0 - (transparency / 100.0);
     }

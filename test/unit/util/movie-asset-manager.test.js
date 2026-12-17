@@ -2985,6 +2985,22 @@ describe('MovieAssetManager rendering performance', () => {
         texture.dispose();
     });
 
+    test('frees the planes that the plane cache evicts', () => {
+        const manager = makeManager();
+        const first = manager.getCachedObjectImagePlane('plane:0', {height: 1, width: 1}, 1, 1);
+        const disposed = jest.fn();
+        first.material[0].map.addEventListener('dispose', disposed);
+
+        for (let index = 1; index < 256; index++) {
+            manager.getCachedObjectImagePlane(`plane:${index}`, {height: 1, width: 1}, 1, 1);
+        }
+        expect(disposed).not.toHaveBeenCalled();
+        manager.getCachedObjectImagePlane('plane:256', {height: 1, width: 1}, 1, 1);
+
+        expect(disposed).toHaveBeenCalled();
+        expect(manager.objectImagePlanes.size).toBe(256);
+    });
+
     test('renders a scene at twice the Movie buffer density within a 4K frame', async () => {
         const manager = makeManager();
         const target = makeTarget();
@@ -3719,7 +3735,7 @@ describe('MovieAssetManager rendering performance', () => {
         };
 
         expect(manager.drawObject(target, configuration)).toBe(pending);
-        expect(manager.queueObjectDraw).toHaveBeenCalledWith(target, expect.objectContaining({frame: 61}));
+        expect(manager.queueObjectDraw).toHaveBeenCalledWith(target, expect.objectContaining({frame: 61}), null);
         expect(manager.syncObjectVideoAudio).toHaveBeenCalledWith(
             target,
             video,
@@ -4304,7 +4320,6 @@ describe('Objects draw resource scaling', () => {
         manager.applyObjectDrawConfiguration = jest.fn();
         manager.finishObjectDraw = jest.fn();
         manager.getCostumeForObjectDraw = jest.fn(() => ({skinId: 0}));
-        manager.getCostumeIndexForObjectDraw = jest.fn(() => 0);
         for (let index = 0; index < 1000; index++) {
             expect(manager.performObjectDraw(target, {source: 'costume'})).toBeUndefined();
         }

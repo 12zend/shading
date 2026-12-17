@@ -576,34 +576,8 @@ const MovieAssetManagerFrameGraphMethods = {
                 this.setFrameGraphDepthResource(context, null);
             }, context.generation);
         }
-        const previousResource = node.target && typeof this.getDepthResource === 'function' ?
-            this.getDepthResource(node.target) : null;
-        const render = this.executeWithFrameGraphCamera(node.camera, () => {
-            if (node.sceneKind === 'mutation') {
-                if (node.operation === 'clear-models') return this.clearModelScene(node.target, true, node.camera);
-                if (node.operation === 'render-model') {
-                    return this.renderModelToScene(node.target, node.model, true, node.camera);
-                }
-                if (node.operation === 'set-model-frame') {
-                    return this.setModelFrame(node.target, node.frame, true, node.camera);
-                }
-                if (node.operation === 'render-building') {
-                    return this.renderBuildingPrimitive(
-                        node.primitive,
-                        node.arguments,
-                        node.target,
-                        true,
-                        node.camera
-                    );
-                }
-                return;
-            }
-            return this.executeFrameGraphChildren(node, context);
-        });
-        if (node.sceneKind === 'mutation') {
-            return this.trackFrameGraphDepthResource(render, context, node, node.target, previousResource);
-        }
-        return render;
+        if (node.sceneKind === 'mutation') return this.executeFrameGraphSceneBatch([node], context);
+        return this.executeWithFrameGraphCamera(node.camera, () => this.executeFrameGraphChildren(node, context));
     },
 
     executeFrameGraphDraw (node, context) {

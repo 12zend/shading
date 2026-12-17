@@ -12,7 +12,9 @@ import {
     cloneScale,
     clamp,
     isWithinTimeWindow,
+    loadVideoElement,
     once,
+    seekVideoElement,
     toNumber
 } from './movie-asset-manager-utils';
 import {isTimeInRange} from './time-range';
@@ -92,7 +94,10 @@ const MovieAssetManagerObjectMethods = {
         const plane = createImagePlane(bitmap, width, height, rotationCenter, {mipmaps: true});
         this.objectImagePlanes.set(key, plane);
         while (this.objectImagePlanes.size > MAX_OBJECT_IMAGE_PLANES) {
-            this.objectImagePlanes.delete(this.objectImagePlanes.keys().next().value);
+            const [oldestKey, oldestPlane] = this.objectImagePlanes.entries().next().value;
+            this.objectImagePlanes.delete(oldestKey);
+            // Frees the GPU copy. Three.js uploads a plane again if the scene being prepared still uses it.
+            disposeObject(oldestPlane);
         }
         return plane;
     },
@@ -205,7 +210,9 @@ const MovieAssetManagerObjectMethods = {
         };
     },
 
-    getActiveObjectSceneConfiguration (target, configuration) {
+    // The configuration to draw now, with the frame a playing video shows, or null outside the draw's time range. Also
+    // starts, keeps or stops the video's audio.
+    getActiveObjectConfiguration (target, configuration) {
         const source = String(configuration.source || 'costume').toLowerCase();
         const playsVideo = source === 'video' && String(configuration.videoMode || '').toLowerCase() === 'video';
         if (playsVideo) {
@@ -269,7 +276,7 @@ const MovieAssetManagerObjectMethods = {
         if (requestedConfiguration.movieDrawKind === 'shape') {
             return this.prepareShapeSceneItem(target, requestedConfiguration);
         }
-        const configuration = this.getActiveObjectSceneConfiguration(target, requestedConfiguration);
+        const configuration = this.getActiveObjectConfiguration(target, requestedConfiguration);
         if (!configuration) return null;
         const source = String(configuration.source || 'costume').toLowerCase();
         if (source === 'model') {
@@ -816,17 +823,7 @@ const MovieAssetManagerObjectMethods = {
 
     async prepareObjectVideoElement (state, video) {
         if (state.objectVideo && state.objectVideoAssetId === video.assetId) return state.objectVideo;
-        if (state.objectVideo) {
-            state.objectVideo.removeAttribute('src');
-            state.objectVideo.load();
-        }
-        const element = document.createElement('video');
-        element.muted = true;
-        element.preload = 'auto';
-        element.src = video.url;
-        if (element.readyState < 1) await once(element, 'loadedmetadata');
-        element.width = element.videoWidth;
-        element.height = element.videoHeight;
+        const element = await loadVideoElement(video.url, state.objectVideo);
         this.commitObjectVideoElement(state, element, video.assetId);
         return element;
     },
@@ -838,14 +835,7 @@ const MovieAssetManagerObjectMethods = {
 
     async decodeObjectVideoFrame (state, video, frame) {
         const element = await this.prepareObjectVideoElement(state, video);
-        const time = this.getVideoSourceTime(video, frame);
-        if (element.readyState < 2) await once(element, 'loadeddata');
-        if (Math.abs(element.currentTime - time) > 0.0001) {
-            const seeked = once(element, 'seeked');
-            element.currentTime = time;
-            await seeked;
-        }
-        return element;
+        return seekVideoElement(element, this.getVideoSourceTime(video, frame));
     },
 
     performObjectDraw (target, configuration, requestedCamera = null) {
@@ -917,49 +907,25 @@ const MovieAssetManagerObjectMethods = {
             this.captureObjectSceneDraw(target, configuration);
             return;
         }
-        const playsVideo = source === 'video' && String(configuration.videoMode || '').toLowerCase() === 'video';
-        let drawConfiguration = configuration;
-        if (playsVideo) {
-            const video = this.getVideoByName(target, configuration.asset);
-            if (!video) {
-                this.stopObjectVideoAudio(target, configuration);
-                return;
-            }
-            const currentTime = this.getObjectEvaluationTime(configuration);
-            const playback = this.getObjectVideoPlayback(video, configuration, currentTime);
-            if (!playback || !playback.active) {
-                this.stopObjectVideoAudio(target, configuration);
-                return;
-            }
-            this.syncObjectVideoAudio(target, video, configuration, playback, currentTime);
-            drawConfiguration = {...configuration, frame: playback.frame};
-        } else {
-            this.stopObjectVideoAudio(target, configuration);
-        }
-        if (drawConfiguration.time && !playsVideo &&
-            !isWithinTimeWindow(drawConfiguration.time, this.getObjectEvaluationTime(drawConfiguration))) {
-            return;
-        }
+        const drawConfiguration = this.getActiveObjectConfiguration(target, configuration);
+        if (!drawConfiguration) return;
+        const state = this.getTargetState(target);
         if (source === 'video') {
             const video = this.getVideoByName(target, drawConfiguration.asset);
             if (!video) return;
-            const state = this.getTargetState(target);
             const frame = this.getVideoFrameNumber(video, drawConfiguration.frame);
             if (!state.objectDrawPromise && this.hasDisplayedObjectVideoFrame(state, video, frame)) {
                 this.applyObjectDrawConfiguration(target, drawConfiguration);
                 this.finishObjectDraw(target, drawConfiguration, source, false, camera);
                 return;
             }
-            return camera ? this.queueObjectDraw(target, drawConfiguration, camera) :
-                this.queueObjectDraw(target, drawConfiguration);
+            return this.queueObjectDraw(target, drawConfiguration, camera);
         }
-        const state = this.getTargetState(target);
         const model = source === 'model' && this.getModelByName(target, drawConfiguration.asset);
         const modelRecord = model && this.modelObjects.get(model.assetId);
         // Unloaded models still need ordered resource preparation. Ready models execute in this VM tick.
         if (state.objectDrawPromise || (source === 'model' && (!modelRecord || !modelRecord.object))) {
-            return camera ? this.queueObjectDraw(target, drawConfiguration, camera) :
-                this.queueObjectDraw(target, drawConfiguration);
+            return this.queueObjectDraw(target, drawConfiguration, camera);
         }
         return this.performObjectDraw(target, drawConfiguration, camera);
     },

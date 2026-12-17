@@ -192,6 +192,38 @@ const cloneScale = scale => ({
     z: normalizeScale(scale && scale.z)
 });
 
+/**
+ * Load a video for decoding its frames.
+ * @param {string} url url of the video.
+ * @param {?HTMLVideoElement} previous element the new one replaces; its video is released.
+ * @returns {Promise<HTMLVideoElement>} a muted element that knows its size and duration.
+ */
+const loadVideoElement = async (url, previous) => {
+    if (previous) {
+        previous.removeAttribute('src');
+        previous.load();
+    }
+    const element = document.createElement('video');
+    element.muted = true;
+    element.preload = 'auto';
+    element.src = url;
+    if (element.readyState < 1) await once(element, 'loadedmetadata');
+    element.width = element.videoWidth;
+    element.height = element.videoHeight;
+    return element;
+};
+
+// Resolves to the element once it shows the frame at `time` seconds.
+const seekVideoElement = async (element, time) => {
+    if (element.readyState < 2) await once(element, 'loadeddata');
+    if (Math.abs(element.currentTime - time) > 0.0001) {
+        const seeked = once(element, 'seeked');
+        element.currentTime = time;
+        await seeked;
+    }
+    return element;
+};
+
 const cloneCamera = camera => {
     if (!camera) return null;
     const clone = {...camera};
@@ -219,6 +251,7 @@ export {
     getUploadPath,
     getVideoMetadata,
     isWithinTimeWindow,
+    loadVideoElement,
     normalizeCostumeGroup,
     normalizeImportError,
     normalizeRotationOrder,
@@ -227,6 +260,7 @@ export {
     now,
     once,
     readFile,
+    seekVideoElement,
     toNumber,
     unusedName,
     wait

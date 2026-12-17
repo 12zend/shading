@@ -19,7 +19,8 @@ import {
     getVideoMetadata,
     MODEL_SUPPORT_EXTENSIONS,
     normalizeImportError,
-    once,
+    loadVideoElement,
+    seekVideoElement,
     readFile,
     unusedName
 } from './movie-asset-manager-utils';
@@ -396,13 +397,6 @@ const MovieAssetManagerMediaMethods = {
         return nextVideo;
     },
 
-    resetVideoTrim (targetId, index) {
-        const video = this.getVideos(targetId)[index];
-        if (!video) return null;
-        const sourceDuration = this.getVideoSourceDuration(video);
-        return this.trimVideo(targetId, index, 0, sourceDuration);
-    },
-
     changed (targetId) {
         this.emit('videosChanged', targetId);
         this.runtime.emitProjectChanged();
@@ -455,17 +449,7 @@ const MovieAssetManagerMediaMethods = {
 
     async prepareVideoElement (state, video) {
         if (state.video && state.videoElementAssetId === video.assetId) return state.video;
-        if (state.video) {
-            state.video.removeAttribute('src');
-            state.video.load();
-        }
-        const element = document.createElement('video');
-        element.muted = true;
-        element.preload = 'auto';
-        element.src = video.url;
-        if (element.readyState < 1) await once(element, 'loadedmetadata');
-        element.width = element.videoWidth;
-        element.height = element.videoHeight;
+        const element = await loadVideoElement(video.url, state.video);
         this.commitVideoElement(state, element, video.assetId);
         return element;
     },
@@ -567,15 +551,7 @@ const MovieAssetManagerMediaMethods = {
 
     async decodeVideoFrame (state, video, frame) {
         const element = await this.prepareVideoElement(state, video);
-        const time = this.getVideoSourceTime(video, frame);
-
-        if (element.readyState < 2) await once(element, 'loadeddata');
-        if (Math.abs(element.currentTime - time) > 0.0001) {
-            const seeked = once(element, 'seeked');
-            element.currentTime = time;
-            await seeked;
-        }
-        return element;
+        return seekVideoElement(element, this.getVideoSourceTime(video, frame));
     },
 
     getVideoBitmapScale (element) {
