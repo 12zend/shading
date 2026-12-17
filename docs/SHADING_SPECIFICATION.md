@@ -376,6 +376,8 @@ PenFX は `penfx` extension として登録され、ツールボックス上で�
 
 frame graph は Scene、Draw、Group、Composite、Transform ノードで構成される。連続する scene mutation は対象と camera version が同じ場合にバッチ化する。flush は非同期で直列実行され、古い世代の描画結果は世代番号で無効化できる。
 
+スプライト自身の描画（`pen_stamp`、`objects_drawSprite`）と `looks_renderwall`・`looks_rendermodel` などの 3D 描画は、ブロックを実行した時点のスプライトの位置・回転・スケール・サイズ・コスチューム・テキスト・画像効果で描く。その frame でスクリプトが変更していない値は、描画時点の値を使う。
+
 ### 6.2 VM tick の契約
 
 - 新規または変更する Movie command block は、Scratch VM に Promise を返さない。
@@ -623,6 +625,7 @@ Simulation カテゴリ（§14）とは別のものである。
 | `scratch-vm/src/lib/movie-asset-manager-state.js` | MovieAssetManager が持つ状態の一覧と初期値 |
 | `scratch-vm/src/lib/movie-asset-manager-primitives.js` | Movie primitive と VM scheduling 契約 |
 | `scratch-vm/src/lib/movie-asset-manager-frame-graph.js` | frame graph、camera snapshot、Movie transaction |
+| `scratch-vm/src/lib/movie-asset-manager-sprite-record.js` | スプライトの位置・見た目の変更を frame に記録し、描画ごとに命令時の状態を使う |
 | `scratch-vm/src/lib/movie-asset-manager-timeline.js` | timeline state、再生、書き出し frame lifecycle |
 | `scratch-vm/src/lib/movie-asset-manager-media.js` | ビデオ、フォント、コスチューム、テキスト |
 | `scratch-vm/src/lib/movie-asset-manager-assets.js` | モデル、モーション、資産 cache |

@@ -683,16 +683,118 @@ describe('MovieAssetManager rendering performance', () => {
         const pending = manager.executeFrameGraphSceneBatch(nodes);
 
         expect(manager.clearModelScene).toHaveBeenCalledWith(target, false);
-        expect(manager.renderModelToScene).toHaveBeenCalledWith(target, 'Cube', false);
+        expect(manager.renderModelToScene).toHaveBeenCalledWith(
+            target, 'Cube', false, manager.getModelTransform(target)
+        );
         expect(manager.renderBuildingPrimitive).toHaveBeenCalledWith(
             'wall',
             {MATERIAL: 'brick'},
             target,
-            false
+            false,
+            manager.getModelTransform(target)
         );
         expect(manager.queueModelSceneRender).toHaveBeenCalledWith(target);
         expect(manager.queueModelSceneRender).toHaveBeenCalledTimes(1);
         expect(pending).toBe(render.promise);
+    });
+
+    describe('sprites drawn several times in a frame', () => {
+        let drawn;
+        let manager;
+        let renderer;
+        let target;
+
+        beforeEach(() => {
+            manager = makeManager();
+            manager.runtime.runtimeOptions = {fencing: false};
+            target = makePatchableTarget(manager);
+            target.effects = {ghost: 0};
+            target.setEffect = RenderedTarget.prototype.setEffect;
+            target.currentCostume = 0;
+            renderer = manager.runtime.renderer;
+            const drawable = {skin: {id: 10}};
+            renderer._allDrawables[target.drawableID] = drawable;
+            for (const id of [10, 11, 12]) renderer._allSkins[id] = {id};
+            renderer.updateDrawableEffect = jest.fn();
+            renderer.updateDrawableSkinId = jest.fn((drawableID, id) => {
+                drawable.skin = {id};
+            });
+            target.setCostume = jest.fn(index => renderer.updateDrawableSkinId(target.drawableID, 10 + index));
+            manager.patchTarget(target);
+            drawn = [];
+            renderer.drawMovieDrawable = jest.fn(() => drawn.push({
+                effects: {...target.effects},
+                position: renderer.updateDrawablePosition.mock.calls.slice(-1)[0][1],
+                size: target.size,
+                skin: drawable.skin.id
+            }));
+            enableFrameGraph(manager);
+            manager.beginFrameGraph();
+        });
+
+        const stamp = () => manager.runtime._primitives.pen_stamp({}, {target});
+
+        test('each draw keeps the position, size, costume and effects of its time', () => {
+            manager.setTargetPosition(target, -100, 20, 640);
+            stamp();
+            manager.setTargetPosition(target, 100, 20, 640);
+            target.setSize(50);
+            target.setCostume(1);
+            target.setEffect('ghost', 30);
+            expect(stamp()).toBeUndefined();
+            manager.setTargetPosition(target, 0, 0, 640);
+            target.setCostume(2);
+            target.setEffect('ghost', 0);
+            expect(drawn).toEqual([]);
+
+            manager.flushFrameGraph();
+
+            const scale = drawn[0].position[0] / -100;
+            expect(scale).toBeGreaterThan(0);
+            expect(drawn[1]).toEqual({
+                effects: {ghost: 30}, position: [100 * scale, 20 * scale], size: 50, skin: 11
+            });
+            // Afterwards the sprite is as the script left it.
+            expect(manager.getTargetState(target)).toMatchObject({worldX: 0, worldY: 0});
+            expect(target.effects.ghost).toBe(0);
+            expect(renderer._allDrawables[target.drawableID].skin.id).toBe(12);
+            expect(renderer.updateDrawablePosition.mock.calls.slice(-1)[0][1]).toEqual([0, 0]);
+        });
+
+        test('each model and wall keeps the place it was drawn at', () => {
+            manager.queueModelSceneRender = jest.fn();
+            manager.getModelByName = () => ({assetId: 'cube'});
+            manager.getBuildingMaterialRecord = () => ({});
+            manager.getBuildingPrimitive = () => ({});
+            manager.installPrimitives();
+            const primitives = manager.runtime._primitives;
+            primitives.motion_gotoxyz({X: -100, Y: 0, Z: 480}, {target});
+            expect(primitives.looks_renderwall({MATERIAL: 'm'}, {target})).toBeUndefined();
+            primitives.motion_gotoxyz({X: 100, Y: 0, Z: 480}, {target});
+            manager.setTargetRotation(target, 0, 45, 0);
+            expect(primitives.looks_rendermodel({MODEL: 'Cube'}, {target})).toBeUndefined();
+            primitives.motion_gotoxyz({X: 0, Y: 0, Z: 480}, {target});
+
+            manager.flushFrameGraph();
+
+            const transforms = manager.getTargetState(target).modelScene.map(item => item.transform);
+            expect(transforms).toEqual([
+                expect.objectContaining({rotation: {x: 0, y: 0, z: 0}, worldX: -100}),
+                expect.objectContaining({rotation: {x: 0, y: 45, z: 0}, worldX: 100})
+            ]);
+        });
+
+        test('a draw after a 3D scene shows the scene, not an earlier costume', () => {
+            target.setCostume(1);
+            stamp();
+            manager.enqueueFrameGraphSceneOperation('clear-models', target);
+            stamp();
+            manager.clearModelScene = jest.fn(() => renderer.updateDrawableSkinId(target.drawableID, 12));
+
+            manager.flushFrameGraph();
+
+            expect(drawn.map(({skin}) => skin)).toEqual([11, 12]);
+        });
     });
 
     test('compiled and interpreter drawing commands enqueue work without a Pen extension or VM yield', () => {

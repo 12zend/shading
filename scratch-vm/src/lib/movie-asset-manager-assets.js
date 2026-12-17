@@ -7,6 +7,7 @@ import {
 import {
     COSTUME_GROUP_SOURCE
 } from './movie-asset-manager-constants';
+import {SKIN} from './movie-asset-manager-sprite-record';
 import {
     clamp,
     cloneModelTransform,
@@ -31,9 +32,10 @@ const MovieAssetManagerAssetMethods = {
         const originalSetSize = target.setSize.bind(target);
         const originalSetVisible = target.setVisible.bind(target);
         target.setCostume = index => {
-            const result = originalSetCostume(index);
-            this.showCostume(target, false);
-            return result;
+            this.recordSpriteChange(target, SKIN, () => {
+                originalSetCostume(index);
+                this.showCostume(target, false);
+            });
         };
         target.setXY = (x, y, force) => this.setTargetXY(target, x, y, force);
         target.setDirection = direction => this.setLegacyDirection(target, direction);
@@ -43,14 +45,12 @@ const MovieAssetManagerAssetMethods = {
             const runtimeOptions = this.runtime.runtimeOptions;
             const restoreFencing = runtimeOptions && runtimeOptions.fencing;
             if (restoreFencing) runtimeOptions.fencing = false;
-            let result;
             try {
-                result = originalSetSize(size);
+                this.recordSpriteChange(target, ['size'], () => originalSetSize(size));
             } finally {
                 if (restoreFencing) runtimeOptions.fencing = true;
             }
             this.applyProjection(target);
-            return result;
         };
         target.setVisible = visible => {
             const result = originalSetVisible(visible);
@@ -59,6 +59,14 @@ const MovieAssetManagerAssetMethods = {
             this.applyProjection(target);
             return result;
         };
+
+        for (const method of ['setEffect', 'clearEffects']) {
+            const original = target[method];
+            if (typeof original !== 'function') continue;
+            target[method] = (...args) => this.recordSpriteChange(
+                target, ['effects'], () => original.apply(target, args)
+            );
+        }
 
         const originalUpdateAll = target.updateAllDrawableProperties.bind(target);
         target.updateAllDrawableProperties = () => {

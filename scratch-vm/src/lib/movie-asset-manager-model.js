@@ -287,24 +287,21 @@ const MovieAssetManagerModelMethods = {
         return pending;
     },
 
-    renderBuildingPrimitive (type, args, target, render = true) {
+    renderBuildingPrimitive (type, args, target, render = true, transform = this.getModelTransform(target)) {
         const record = this.getBuildingMaterialRecord(args.MATERIAL);
         const state = this.showModelScene(target);
         state.modelScene.push({
             sourceObject: this.getBuildingPrimitive(type, args, record.material, record.name),
-            transform: this.getModelTransform(target, state)
+            transform
         });
         return render ? this.queueModelSceneRender(target) : true;
     },
 
-    renderModelToScene (target, requestedModel, render = true) {
+    renderModelToScene (target, requestedModel, render = true, transform = this.getModelTransform(target)) {
         const model = this.getModelByName(target, requestedModel);
         if (!model) return render ? Promise.resolve() : false;
         const state = this.showModelScene(target);
-        state.modelScene.push({
-            assetId: model.assetId,
-            transform: this.getModelTransform(target, state)
-        });
+        state.modelScene.push({assetId: model.assetId, transform});
         return render ? this.queueModelSceneRender(target) : true;
     },
 

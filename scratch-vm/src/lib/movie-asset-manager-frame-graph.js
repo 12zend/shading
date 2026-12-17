@@ -210,15 +210,18 @@ const MovieAssetManagerFrameGraphMethods = {
     enqueueFrameGraphDrawingOperation (drawKind, target = null) {
         return Boolean(this.createFrameGraphNode(FRAME_GRAPH_NODE_TYPES.DRAW, {
             drawKind,
+            sprite: this.getSpriteRecord(target),
             target
         }));
     },
 
     enqueueFrameGraphSceneOperation (operation, target, properties = {}) {
+        if (operation !== 'set-model-frame') this.forgetSpriteSkin(target);
         return Boolean(this.createFrameGraphNode(FRAME_GRAPH_NODE_TYPES.SCENE, {
             ...properties,
             operation,
             sceneKind: 'mutation',
+            sprite: this.getSpriteRecord(target),
             target
         }));
     },
@@ -399,10 +402,17 @@ const MovieAssetManagerFrameGraphMethods = {
             for (const node of nodes) {
                 let changed = false;
                 if (node.operation === 'clear-models') changed = this.clearModelScene(target, false);
-                if (node.operation === 'render-model') changed = this.renderModelToScene(target, node.model, false);
+                if (node.operation === 'render-model') {
+                    changed = this.renderModelToScene(
+                        target, node.model, false, this.getRecordedModelTransform(target, node.sprite)
+                    );
+                }
                 if (node.operation === 'set-model-frame') changed = this.setModelFrame(target, node.frame, false);
                 if (node.operation === 'render-building') {
-                    changed = this.renderBuildingPrimitive(node.primitive, node.arguments, target, false);
+                    changed = this.renderBuildingPrimitive(
+                        node.primitive, node.arguments, target, false,
+                        this.getRecordedModelTransform(target, node.sprite)
+                    );
                 }
                 shouldRender = changed === true || shouldRender;
             }
@@ -593,8 +603,7 @@ const MovieAssetManagerFrameGraphMethods = {
                 return;
             }
             if (node.drawKind === 'sprite') {
-                this.applyProjection(node.target, node.camera);
-                this.drawTarget(node.target);
+                this.drawRecordedSprite(node.target, node.sprite, node.camera);
                 this.setFrameGraphDepthResource(context, null);
                 return;
             }

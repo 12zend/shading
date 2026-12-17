@@ -11,6 +11,7 @@ import {
     spritePlaneMatrix
 } from 'scratch-render/src/model-runtime';
 import {FRAME_GRAPH_NODE_TYPES} from './movie-frame-graph';
+import {POSITION, ROTATION} from './movie-asset-manager-sprite-record';
 import {
     cloneCamera,
     createDefaultCamera,
@@ -53,6 +54,8 @@ const MovieAssetManagerTransformMethods = {
                 // The text of a text block: {family, fontName, text}.
                 shownText: null,
                 skinId: null,
+                // See movie-asset-manager-sprite-record.js.
+                spriteRecord: null,
                 textQueue: [],
                 textRenderPromise: null,
                 video: null,
@@ -71,40 +74,35 @@ const MovieAssetManagerTransformMethods = {
 
     setTargetXY (target, x, y, force) {
         if (!target || target.isStage || (target.dragging && !force)) return;
-        const state = this.getTargetState(target);
-        const oldX = target.x;
-        const oldY = target.y;
-        state.ignoreCamera = false;
-        state.worldX = toNumber(x, state.worldX);
-        state.worldY = toNumber(y, state.worldY);
-        target.x = state.worldX;
-        target.y = state.worldY;
-        this.applyProjection(target);
-        if (target.onTargetMoved) target.onTargetMoved(target, oldX, oldY, force);
-        this.runtime.requestTargetsUpdate(target);
+        this.moveTarget(target, {force, ignoreCamera: false, x, y});
     },
 
     setTargetPosition (target, x, y, z) {
         if (!target || target.isStage) return;
-        const state = this.getTargetState(target);
-        state.ignoreCamera = false;
-        state.worldZ = toNumber(z, state.worldZ);
-        this.setTargetXY(target, x, y);
+        // While a sprite is dragged, the pointer decides where it is.
+        this.moveTarget(target, target.dragging ? {ignoreCamera: false, z} : {ignoreCamera: false, x, y, z});
     },
 
     setTargetPositionWithoutCamera (target, x, y, z) {
         if (!target || target.isStage) return;
+        this.moveTarget(target, {ignoreCamera: true, x, y, z});
+    },
+
+    // Coordinates that are left out or are not numbers stay as they are.
+    moveTarget (target, {force, ignoreCamera, x, y, z}) {
         const state = this.getTargetState(target);
         const oldX = target.x;
         const oldY = target.y;
-        state.ignoreCamera = true;
-        state.worldX = toNumber(x, state.worldX);
-        state.worldY = toNumber(y, state.worldY);
-        state.worldZ = toNumber(z, state.worldZ);
+        this.recordSpriteChange(target, POSITION, () => {
+            state.ignoreCamera = ignoreCamera;
+            state.worldX = toNumber(x, state.worldX);
+            state.worldY = toNumber(y, state.worldY);
+            state.worldZ = toNumber(z, state.worldZ);
+        });
         target.x = state.worldX;
         target.y = state.worldY;
         this.applyProjection(target);
-        if (target.onTargetMoved) target.onTargetMoved(target, oldX, oldY);
+        if (target.onTargetMoved) target.onTargetMoved(target, oldX, oldY, force);
         this.runtime.requestTargetsUpdate(target);
     },
 
@@ -129,8 +127,10 @@ const MovieAssetManagerTransformMethods = {
         if (!target || target.isStage || !Number.isFinite(Number(direction))) return;
         const normalized = ((((Number(direction) + 179) % 360) + 360) % 360) - 179;
         const state = this.getTargetState(target);
-        target.direction = normalized;
-        state.rotation.z = 90 - normalized;
+        this.recordSpriteChange(target, ROTATION, () => {
+            target.direction = normalized;
+            state.rotation.z = 90 - normalized;
+        });
         this.applyProjection(target);
         this.runtime.requestTargetsUpdate(target);
     },
@@ -138,10 +138,12 @@ const MovieAssetManagerTransformMethods = {
     setTargetRotation (target, x, y, z) {
         if (!target || target.isStage) return;
         const state = this.getTargetState(target);
-        state.rotation.x = toNumber(x, state.rotation.x);
-        state.rotation.y = toNumber(y, state.rotation.y);
-        state.rotation.z = toNumber(z, state.rotation.z);
-        target.direction = 90 - state.rotation.z;
+        this.recordSpriteChange(target, ROTATION, () => {
+            state.rotation.x = toNumber(x, state.rotation.x);
+            state.rotation.y = toNumber(y, state.rotation.y);
+            state.rotation.z = toNumber(z, state.rotation.z);
+            target.direction = 90 - state.rotation.z;
+        });
         this.applyProjection(target);
         this.runtime.requestTargetsUpdate(target);
     },
@@ -149,11 +151,13 @@ const MovieAssetManagerTransformMethods = {
     setTargetScale (target, x, y, z) {
         if (!target || target.isStage) return;
         const state = this.getTargetState(target);
-        state.scale = {
-            x: normalizeScale(x, state.scale.x),
-            y: normalizeScale(y, state.scale.y),
-            z: normalizeScale(z, state.scale.z)
-        };
+        this.recordSpriteChange(target, ['scale'], () => {
+            state.scale = {
+                x: normalizeScale(x, state.scale.x),
+                y: normalizeScale(y, state.scale.y),
+                z: normalizeScale(z, state.scale.z)
+            };
+        });
         this.applyProjection(target);
         this.runtime.requestTargetsUpdate(target);
     },
@@ -170,7 +174,9 @@ const MovieAssetManagerTransformMethods = {
 
     setTargetRotationOrder (target, order) {
         const state = this.getTargetState(target);
-        state.rotationOrder = normalizeRotationOrder(order);
+        this.recordSpriteChange(target, ['rotationOrder'], () => {
+            state.rotationOrder = normalizeRotationOrder(order);
+        });
         state.projectionKey = null;
         this.applyProjection(target);
     },

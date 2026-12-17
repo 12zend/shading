@@ -9,6 +9,7 @@ import {
     VIDEO_FRAME_RATE,
     BITMAP_RESOLUTION
 } from './movie-asset-manager-constants';
+import {SKIN} from './movie-asset-manager-sprite-record';
 import {
     clamp,
     copyArrayBuffer,
@@ -483,6 +484,7 @@ const MovieAssetManagerMediaMethods = {
             state.renderVersion++;
         }
         state.requestedMode = 'video';
+        this.forgetSpriteSkin(target);
         state.textQueue.length = 0;
         state.videoFrameQueue.push({
             frame,
@@ -638,14 +640,20 @@ const MovieAssetManagerMediaMethods = {
 
     setText (target, requestedFont, requestedText) {
         if (!target || !this.runtime.renderer) return;
-        const state = this.getTargetState(target);
         const font = this.getFont(requestedFont);
         const text = typeof requestedText === 'string' ? requestedText : String(requestedText);
+        const isShown = this.recordSpriteChange(target, SKIN, () => this.showText(target, font, text));
+        if (!isShown) this.forgetSpriteSkin(target);
+    },
+
+    // Returns false when the text appears later, because its font still loads.
+    showText (target, font, text) {
+        const state = this.getTargetState(target);
         const shown = state.shownText;
         // Loops set the same text every tick.
         if (state.mode === 'text' && shown && shown.text === text &&
             shown.fontName === font.name && shown.family === font.family &&
-            !state.textRenderPromise && state.textQueue.length === 0) return;
+            !state.textRenderPromise && state.textQueue.length === 0) return true;
         if (state.requestedMode !== 'text') state.renderVersion++;
         state.requestedMode = 'text';
         state.shownText = {family: font.family, fontName: font.name, text};
@@ -656,7 +664,7 @@ const MovieAssetManagerMediaMethods = {
             // Keep loaded-font rendering synchronous. Warp-mode scripts may stamp or otherwise consume each
             // intermediate appearance before the next block changes it.
             this.renderText(target, font, text);
-            return;
+            return true;
         }
 
         state.textQueue.push({
@@ -666,6 +674,7 @@ const MovieAssetManagerMediaMethods = {
             text
         });
         this.runWithoutWaiting(this.startTextRender(target, state));
+        return false;
     },
 
     startTextRender (target, state) {

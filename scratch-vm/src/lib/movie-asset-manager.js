@@ -18,6 +18,7 @@ import MovieAssetManagerPrimitives from './movie-asset-manager-primitives';
 import MovieAssetManagerRenderExport from './movie-asset-manager-render-export';
 import MovieAssetManagerSerialization from './movie-asset-manager-serialization';
 import MovieAssetManagerSound from './movie-asset-manager-sound';
+import MovieAssetManagerSpriteRecord from './movie-asset-manager-sprite-record';
 import createManagerState from './movie-asset-manager-state';
 import MovieAssetManagerTimeline from './movie-asset-manager-timeline';
 import MovieAssetManagerTransform from './movie-asset-manager-transform';
@@ -108,6 +109,7 @@ const installMethods = methods => {
 
 [
     MovieAssetManagerFrameGraph,
+    MovieAssetManagerSpriteRecord,
     MovieAssetManagerPrimitives,
     MovieAssetManagerTimeline,
     MovieAssetManagerSound,
