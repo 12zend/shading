@@ -1,4 +1,3 @@
-import ArgumentType from '../extension-support/argument-type';
 import BlockType from '../extension-support/block-type';
 import Thread from '../engine/thread';
 
@@ -31,6 +30,16 @@ import {
     posterizeTime
 } from './object-animation';
 import {localize, resolveLocale} from './movie-block-l10n';
+import {
+    BLEND_MODES,
+    ECHO_MODES,
+    MATTE_MODES,
+    SHAPE_TYPES,
+    TIME_LOOP_MODES,
+    VECTOR_COMPONENTS,
+    getObjectBlockDefinitions,
+    getObjectBlockMenus
+} from './object-block-definitions';
 import {isTimeInRange} from './time-range';
 
 const EXTENSION_ID = 'objects';
@@ -41,12 +50,6 @@ const COSTUME_GROUP_SOURCE = 'costume-group';
 // The layer block (opcode objects_draw) also plays sounds, so all media is chosen from one menu.
 const SOUND_SOURCE = 'sound';
 const DRAW_SOURCES = ['costume', COSTUME_GROUP_SOURCE, 'video', 'text', 'model', SOUND_SOURCE];
-const SHAPE_TYPES = ['polygon', 'star', 'curved star', 'flower'];
-const BLEND_MODES = ['normal', 'add', 'mul', 'screen', 'overlay', 'darken', 'lighten', 'color dodge'];
-const MATTE_MODES = ['alpha', 'luma', 'alpha inverted', 'luma inverted'];
-const VECTOR_COMPONENTS = ['x', 'y', 'z'];
-const TIME_LOOP_MODES = ['loop', 'ping-pong'];
-const ECHO_MODES = ['composite in back', 'composite in front', 'add', 'max'];
 const MAX_TIME_SAMPLES = 64;
 const MAX_REPEAT_COUNT = 512;
 const OBJECT_REPORTER_OPCODES = new Set([
@@ -111,6 +114,11 @@ const normalizeVectorComponent = value => {
     const component = String(value || '').toLowerCase();
     return VECTOR_COMPONENTS.includes(component) ? component : VECTOR_COMPONENTS[0];
 };
+
+const normalizePassName = value => String(value || '').trim() || 'pass';
+
+// Percent to 0-1.
+const normalizeOpacity = value => Math.max(0, Math.min(1, finiteNumber(value, 100) / 100));
 
 const getThreadTimeOffset = util => finiteNumber(util && util.thread && util.thread.objectTimeOffset);
 
@@ -398,11 +406,17 @@ const runGroupingBranch = (runtime, context, branchNumber) => {
     return branchThread;
 };
 
-const propagatePendingDraws = (branchThread, util, manager) => {
-    const pendingDraws = branchThread && Array.isArray(branchThread.objectPendingDraws) ?
-        branchThread.objectPendingDraws.slice() : [];
-    pendingDraws.forEach(pendingDraw => trackPendingDraw(pendingDraw, util, manager));
-    return pendingDraws;
+// The asynchronous draws a branch started that have not landed.
+const getPendingDraws = branchThread => (
+    branchThread && branchThread.objectPendingDraws ? branchThread.objectPendingDraws.slice() : []
+);
+
+// Run a branch as part of the calling block: the block's own groupings wait for the draws the branch starts.
+const runBranchOfBlock = (runtime, context, util, branchNumber = 1) => {
+    const branchThread = runGroupingBranch(runtime, context, branchNumber);
+    for (const pendingDraw of getPendingDraws(branchThread)) {
+        trackPendingDraw(pendingDraw, util, runtime.movieAssetManager);
+    }
 };
 
 const installReporterStackClickGuard = runtime => {
@@ -435,22 +449,26 @@ const installReporterStackClickGuard = runtime => {
     runtime[REPORTER_STACK_CLICK_GUARD] = true;
 };
 
-// Send one draw (the same configuration the draw block builds) through the thread's transforms, time scopes, scene
-// capture and grouping, like the draw block itself. Returns nothing; the asynchronous draw is tracked on the thread.
-const drawObjectConfiguration = (runtime, configuration, util) => {
-    const context = applyThreadComposition(Object.assign({playbackId: getObjectPlaybackId(util)}, configuration),
-        util, runtime);
-    if (util && util.thread && util.thread.objectSceneCapture) {
-        context.sceneCapture = util.thread.objectSceneCapture;
-    }
+// Projects saved before the draw blocks had a time range have no T1 and T2.
+const getTimeRange = args => ('T1' in args || 'T2' in args ? {start: args.T1, end: args.T2} : null);
+
+// Send one draw through the thread's transforms, time scopes, scene capture and grouping with a method of the manager.
+// Returns nothing; an asynchronous draw is tracked on the thread.
+const submitDraw = (runtime, method, configuration, util) => {
+    const thread = (util && util.thread) || {};
+    const context = applyThreadComposition({playbackId: getObjectPlaybackId(util), ...configuration}, util, runtime);
+    if (thread.objectSceneCapture) context.sceneCapture = thread.objectSceneCapture;
     if (!context.time) delete context.time;
     const manager = runtime.movieAssetManager;
-    if (manager && typeof manager.drawObject === 'function') {
-        const graphParent = util && util.thread && util.thread.objectFrameGraphParent;
-        const pendingDraw = graphParent ? manager.drawObject(util.target, context, graphParent) :
-            manager.drawObject(util.target, context);
-        trackPendingDraw(pendingDraw, util, manager);
-    }
+    if (!manager || typeof manager[method] !== 'function') return;
+    const pendingDraw = thread.objectFrameGraphParent ?
+        manager[method](util.target, context, thread.objectFrameGraphParent) : manager[method](util.target, context);
+    trackPendingDraw(pendingDraw, util, manager);
+};
+
+// Draw the configuration the layer block builds.
+const drawObjectConfiguration = (runtime, configuration, util) => {
+    submitDraw(runtime, 'drawObject', configuration, util);
 };
 
 /**
@@ -481,8 +499,7 @@ const runBranchWithTransform = (runtime, util, transform) => {
         manager.createFrameGraphNode(FRAME_GRAPH_NODE_TYPES.TRANSFORM, {transform: normalized},
             context.objectFrameGraphParent) : null;
     if (node) context.objectFrameGraphParent = node;
-    const branchThread = runGroupingBranch(runtime, context, 1);
-    propagatePendingDraws(branchThread, util, manager);
+    runBranchOfBlock(runtime, context, util);
 };
 
 const DEFAULT_PROJECT_FRAMERATE = 30;
@@ -695,7 +712,6 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
     }
 
     getInfo () {
-        const numberArgument = defaultValue => ({type: ArgumentType.NUMBER, defaultValue});
         const translate = (english, japanese) => localize(resolveLocale(null, vm), english, japanese);
         return this.addContributedBlocks({
             id: EXTENSION_ID,
@@ -703,611 +719,8 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
             color1: PRIMARY,
             color2: SECONDARY,
             color3: TERTIARY,
-            blocks: [
-                {
-                    opcode: 'clear',
-                    blockType: BlockType.COMMAND,
-                    text: translate('erase all', 'すべて消す')
-                },
-                {
-                    opcode: 'drawSprite',
-                    blockType: BlockType.COMMAND,
-                    text: translate('draw current sprite', '現在のスプライトを描画')
-                },
-                {
-                    opcode: 'draw',
-                    blockType: BlockType.COMMAND,
-                    text: translate('layer [ASSET]', 'レイヤー [ASSET]'),
-                    arguments: {
-                        SOURCE: {type: ArgumentType.STRING, defaultValue: 'costume'},
-                        ASSET: {type: ArgumentType.STRING, defaultValue: ''},
-                        TEXT: {type: ArgumentType.STRING, defaultValue: 'Hello!'},
-                        ITALIC: numberArgument(0),
-                        COLOR: {type: ArgumentType.COLOR, defaultValue: '#000000'},
-                        VIDEO_MODE: {type: ArgumentType.STRING, defaultValue: 'sequence'},
-                        FRAME: numberArgument(1),
-                        SPEED: numberArgument(1),
-                        VOLUME: numberArgument(100),
-                        PX: numberArgument(0),
-                        PY: numberArgument(0),
-                        PZ: numberArgument(480),
-                        RX: numberArgument(0),
-                        RY: numberArgument(0),
-                        RZ: numberArgument(0),
-                        SX: numberArgument(1),
-                        SY: numberArgument(1),
-                        SZ: numberArgument(1),
-                        SIZE: numberArgument(100),
-                        WIDTH: numberArgument(100),
-                        HEIGHT: numberArgument(100),
-                        T1: numberArgument(0),
-                        T2: numberArgument(Infinity)
-                    }
-                },
-                {
-                    opcode: 'shape',
-                    blockType: BlockType.COMMAND,
-                    text: translate(
-                        `shape [SHAPE] n: [N] ratio: [RATIO] position x: [PX] y: [PY] z: [PZ] ` +
-                            'rotation x: [RX] y: [RY] z: [RZ] scale x: [SX] y: [SY] z: [SZ] ' +
-                            'radius: [INNER] [OUTER] width: [WIDTH] height: [HEIGHT] time: [T1] ~ [T2] ' +
-                            'color: [COLOR] opacity: [OPACITY] %',
-                        `形状 [SHAPE] n: [N] ratio: [RATIO] position x: [PX] y: [PY] z: [PZ] ` +
-                            'rotation x: [RX] y: [RY] z: [RZ] scale x: [SX] y: [SY] z: [SZ] ' +
-                            'radius: [INNER] [OUTER] width: [WIDTH] height: [HEIGHT] time: [T1] ~ [T2] ' +
-                            'color: [COLOR] opacity: [OPACITY] %'
-                    ),
-                    arguments: {
-                        SHAPE: {type: ArgumentType.STRING, menu: 'shapeType', defaultValue: 'polygon'},
-                        N: numberArgument(6),
-                        RATIO: numberArgument(0.5),
-                        PX: numberArgument(0),
-                        PY: numberArgument(0),
-                        PZ: numberArgument(480),
-                        RX: numberArgument(0),
-                        RY: numberArgument(0),
-                        RZ: numberArgument(0),
-                        SX: numberArgument(1),
-                        SY: numberArgument(1),
-                        SZ: numberArgument(1),
-                        INNER: numberArgument(50),
-                        OUTER: numberArgument(100),
-                        WIDTH: numberArgument(100),
-                        HEIGHT: numberArgument(100),
-                        COLOR: {type: ArgumentType.COLOR, defaultValue: '#ffffff'},
-                        OPACITY: numberArgument(100),
-                        T1: numberArgument(0),
-                        T2: numberArgument(Infinity)
-                    }
-                },
-                {
-                    opcode: 'arc',
-                    blockType: BlockType.COMMAND,
-                    text: translate(
-                        `arc position x: [PX] y: [PY] z: [PZ] ` +
-                            'rotation x: [RX] y: [RY] z: [RZ] scale x: [SX] y: [SY] z: [SZ] ' +
-                            'radius: [INNER] [OUTER] angle: [START] [END] width: [WIDTH] height: [HEIGHT] ' +
-                            'time: [T1] ~ [T2] color: [COLOR] opacity: [OPACITY] %',
-                        `円弧 position x: [PX] y: [PY] z: [PZ] ` +
-                            'rotation x: [RX] y: [RY] z: [RZ] scale x: [SX] y: [SY] z: [SZ] ' +
-                            'radius: [INNER] [OUTER] angle: [START] [END] width: [WIDTH] height: [HEIGHT] ' +
-                            'time: [T1] ~ [T2] color: [COLOR] opacity: [OPACITY] %'
-                    ),
-                    arguments: {
-                        PX: numberArgument(0),
-                        PY: numberArgument(0),
-                        PZ: numberArgument(480),
-                        RX: numberArgument(0),
-                        RY: numberArgument(0),
-                        RZ: numberArgument(0),
-                        SX: numberArgument(1),
-                        SY: numberArgument(1),
-                        SZ: numberArgument(1),
-                        INNER: numberArgument(50),
-                        OUTER: numberArgument(100),
-                        START: numberArgument(0),
-                        END: numberArgument(360),
-                        WIDTH: numberArgument(100),
-                        HEIGHT: numberArgument(100),
-                        COLOR: {type: ArgumentType.COLOR, defaultValue: '#ffffff'},
-                        OPACITY: numberArgument(100),
-                        T1: numberArgument(0),
-                        T2: numberArgument(Infinity)
-                    }
-                },
-                {
-                    opcode: 'circularSegment',
-                    blockType: BlockType.COMMAND,
-                    text: translate(
-                        `circular segment position x: [PX] y: [PY] z: [PZ] ` +
-                            'rotation x: [RX] y: [RY] z: [RZ] scale x: [SX] y: [SY] z: [SZ] ' +
-                            'size: [OUTER] angle: [START] [END] width: [WIDTH] height: [HEIGHT] ' +
-                            'time: [T1] ~ [T2] color: [COLOR] opacity: [OPACITY] %',
-                        `弓形 position x: [PX] y: [PY] z: [PZ] ` +
-                            'rotation x: [RX] y: [RY] z: [RZ] scale x: [SX] y: [SY] z: [SZ] ' +
-                            'size: [OUTER] angle: [START] [END] width: [WIDTH] height: [HEIGHT] ' +
-                            'time: [T1] ~ [T2] color: [COLOR] opacity: [OPACITY] %'
-                    ),
-                    arguments: {
-                        PX: numberArgument(0),
-                        PY: numberArgument(0),
-                        PZ: numberArgument(480),
-                        RX: numberArgument(0),
-                        RY: numberArgument(0),
-                        RZ: numberArgument(0),
-                        SX: numberArgument(1),
-                        SY: numberArgument(1),
-                        SZ: numberArgument(1),
-                        OUTER: numberArgument(100),
-                        START: numberArgument(0),
-                        END: numberArgument(360),
-                        WIDTH: numberArgument(100),
-                        HEIGHT: numberArgument(100),
-                        COLOR: {type: ArgumentType.COLOR, defaultValue: '#ffffff'},
-                        OPACITY: numberArgument(100),
-                        T1: numberArgument(0),
-                        T2: numberArgument(Infinity)
-                    }
-                },
-                {
-                    opcode: 'line',
-                    blockType: BlockType.COMMAND,
-                    text: 'line position1 x: [P1X] y: [P1Y] z: [P1Z] ' +
-                        'position2 x: [P2X] y: [P2Y] z: [P2Z] thickness: [THICKNESS] ' +
-                        'time: [T1] ~ [T2] color: [COLOR] opacity: [OPACITY] %',
-                    arguments: {
-                        P1X: numberArgument(0),
-                        P1Y: numberArgument(0),
-                        P1Z: numberArgument(480),
-                        P2X: numberArgument(100),
-                        P2Y: numberArgument(100),
-                        P2Z: numberArgument(480),
-                        THICKNESS: numberArgument(5),
-                        COLOR: {type: ArgumentType.COLOR, defaultValue: '#ffffff'},
-                        OPACITY: numberArgument(100),
-                        T1: numberArgument(0),
-                        T2: numberArgument(Infinity)
-                    }
-                },
-                {
-                    opcode: 'grouping',
-                    blockType: BlockType.CONDITIONAL,
-                    branchCount: 1,
-                    text: translate('grouping', 'グループ化')
-                },
-                {
-                    opcode: 'scene',
-                    blockType: BlockType.CONDITIONAL,
-                    branchCount: 1,
-                    text: translate('scene', 'シーン')
-                },
-                {
-                    opcode: 'bake',
-                    blockType: BlockType.CONDITIONAL,
-                    branchCount: 1,
-                    text: translate('bake', 'ベイク')
-                },
-                {
-                    opcode: 'group',
-                    blockType: BlockType.CONDITIONAL,
-                    branchCount: 1,
-                    text: 'group'
-                },
-                {
-                    opcode: 'simulation',
-                    blockType: BlockType.CONDITIONAL,
-                    branchCount: 1,
-                    text: 'stateful simulation [NAME]',
-                    arguments: {
-                        NAME: {type: ArgumentType.STRING, defaultValue: 'simulation'}
-                    }
-                },
-                {
-                    opcode: 'transform',
-                    blockType: BlockType.CONDITIONAL,
-                    branchCount: 1,
-                    text: translate(
-                        `transform position x: [PX] y: [PY] z: [PZ] anchor x: [AX] y: [AY] z: [AZ] ` +
-                            'rotation x: [RX] y: [RY] z: [RZ] scale x: [SX] y: [SY] z: [SZ]',
-                        `移動 position x: [PX] y: [PY] z: [PZ] anchor x: [AX] y: [AY] z: [AZ] ` +
-                            'rotation x: [RX] y: [RY] z: [RZ] scale x: [SX] y: [SY] z: [SZ]'
-                    ),
-                    arguments: {
-                        PX: numberArgument(0),
-                        PY: numberArgument(0),
-                        PZ: numberArgument(0),
-                        AX: numberArgument(0),
-                        AY: numberArgument(0),
-                        AZ: numberArgument(0),
-                        RX: numberArgument(0),
-                        RY: numberArgument(0),
-                        RZ: numberArgument(0),
-                        SX: numberArgument(1),
-                        SY: numberArgument(1),
-                        SZ: numberArgument(1)
-                    }
-                },
-                {
-                    opcode: 'localTime',
-                    blockType: BlockType.CONDITIONAL,
-                    branchCount: 1,
-                    text: translate('time [MODE] [A] [B]', '時間 [MODE] [A] [B] で'),
-                    arguments: {
-                        MODE: {type: ArgumentType.STRING, menu: 'localTimeMode', defaultValue: 'posterize'},
-                        A: {type: ArgumentType.STRING, defaultValue: '12'},
-                        B: numberArgument(0)
-                    }
-                },
-                {
-                    opcode: 'motionBlur',
-                    blockType: BlockType.CONDITIONAL,
-                    branchCount: 1,
-                    text: translate(
-                        'motion blur shutter angle [ANGLE] phase [PHASE] samples [SAMPLES]',
-                        'モーションブラー シャッター角 [ANGLE] 位相 [PHASE] サンプル [SAMPLES]'
-                    ),
-                    arguments: {ANGLE: numberArgument(180), PHASE: numberArgument(-90), SAMPLES: numberArgument(8)}
-                },
-                {
-                    opcode: 'echo',
-                    blockType: BlockType.CONDITIONAL,
-                    branchCount: 1,
-                    text: translate(
-                        'echo count [COUNT] interval [INTERVAL] sec decay [DECAY] [MODE]',
-                        'エコー 回数 [COUNT] 間隔 [INTERVAL] 秒 減衰 [DECAY] 合成 [MODE]'
-                    ),
-                    arguments: {
-                        COUNT: numberArgument(4),
-                        INTERVAL: numberArgument(-0.05),
-                        DECAY: numberArgument(0.5),
-                        MODE: {type: ArgumentType.STRING, menu: 'echoMode', defaultValue: ECHO_MODES[0]}
-                    }
-                },
-                {
-                    opcode: 'composite',
-                    blockType: BlockType.CONDITIONAL,
-                    branchCount: 1,
-                    text: translate(
-                        'composite opacity: [OPACITY] % blend mode: [BLEND]',
-                        '合成 不透明度: [OPACITY] % ブレンド: [BLEND]'
-                    ),
-                    arguments: {
-                        OPACITY: numberArgument(100),
-                        BLEND: {type: ArgumentType.STRING, menu: 'blendMode', defaultValue: 'normal'}
-                    }
-                },
-                {
-                    opcode: 'matte',
-                    blockType: BlockType.CONDITIONAL,
-                    branchCount: 2,
-                    text: ['matte using [MODE] source', 'matte'],
-                    arguments: {
-                        MODE: {type: ArgumentType.STRING, menu: 'matteMode', defaultValue: 'alpha'}
-                    }
-                },
-                {
-                    opcode: 'renderPass',
-                    blockType: BlockType.CONDITIONAL,
-                    branchCount: 1,
-                    text: 'render to pass [NAME]',
-                    arguments: {
-                        NAME: {type: ArgumentType.STRING, defaultValue: 'pass'}
-                    }
-                },
-                {
-                    opcode: 'drawPass',
-                    blockType: BlockType.COMMAND,
-                    text: 'draw pass [NAME] opacity [OPACITY] % blend [BLEND]',
-                    arguments: {
-                        NAME: {type: ArgumentType.STRING, defaultValue: 'pass'},
-                        OPACITY: numberArgument(100),
-                        BLEND: {type: ArgumentType.STRING, menu: 'blendMode', defaultValue: 'normal'}
-                    }
-                },
-                {
-                    opcode: 'clearPass',
-                    blockType: BlockType.COMMAND,
-                    text: 'clear render pass [NAME]',
-                    arguments: {
-                        NAME: {type: ArgumentType.STRING, defaultValue: 'pass'}
-                    }
-                },
-                {
-                    opcode: 'repeat',
-                    blockType: BlockType.CONDITIONAL,
-                    branchCount: 1,
-                    text: 'repeat [COUNT] angle offset: [ANGLE] time offset: [TIME] sec',
-                    arguments: {
-                        COUNT: numberArgument(12),
-                        ANGLE: numberArgument(30),
-                        TIME: numberArgument(0.05)
-                    }
-                },
-                {
-                    opcode: 'timeOffset',
-                    blockType: BlockType.CONDITIONAL,
-                    branchCount: 1,
-                    text: 'time offset [TIME] sec',
-                    arguments: {
-                        TIME: numberArgument(0)
-                    }
-                },
-                {
-                    opcode: 'timeRange',
-                    blockType: BlockType.CONDITIONAL,
-                    branchCount: 1,
-                    text: 'time range [START] to [END] sec',
-                    arguments: {
-                        START: numberArgument(0),
-                        END: numberArgument(2)
-                    }
-                },
-                {
-                    opcode: 'timeScale',
-                    blockType: BlockType.CONDITIONAL,
-                    branchCount: 1,
-                    text: 'time speed [SCALE] x',
-                    arguments: {
-                        SCALE: numberArgument(0.5)
-                    }
-                },
-                {
-                    opcode: 'timeLoop',
-                    blockType: BlockType.CONDITIONAL,
-                    branchCount: 1,
-                    text: 'time [MODE] every [DURATION] sec',
-                    arguments: {
-                        MODE: {type: ArgumentType.STRING, menu: 'timeLoopMode', defaultValue: 'loop'},
-                        DURATION: numberArgument(2)
-                    }
-                },
-                {
-                    opcode: 'timeFreeze',
-                    blockType: BlockType.CONDITIONAL,
-                    branchCount: 1,
-                    text: 'freeze time at [TIME] sec',
-                    arguments: {
-                        TIME: numberArgument(0)
-                    }
-                },
-                {
-                    opcode: 'timeReverse',
-                    blockType: BlockType.CONDITIONAL,
-                    branchCount: 1,
-                    text: 'reverse time within [DURATION] sec',
-                    arguments: {
-                        DURATION: numberArgument(2)
-                    }
-                },
-                {
-                    opcode: 'timeRemap',
-                    blockType: BlockType.CONDITIONAL,
-                    branchCount: 1,
-                    text: 'remap time [MAP]',
-                    arguments: {
-                        MAP: {type: ArgumentType.STRING, defaultValue: '0:0; 1:0.8; 2:0.2'}
-                    }
-                },
-                {
-                    opcode: 'timelineTime',
-                    blockType: BlockType.REPORTER,
-                    text: 'timeline time'
-                },
-                {
-                    opcode: 'keyframeTime',
-                    blockType: BlockType.REPORTER,
-                    text: translate('keyframe [ID] time', 'キーフレームの [ID] 番目'),
-                    arguments: {
-                        ID: numberArgument(1)
-                    }
-                },
-                {
-                    opcode: 'leftKeyframeTime',
-                    blockType: BlockType.REPORTER,
-                    text: 'earlier time of keyframes [FIRST] and [SECOND]',
-                    arguments: {
-                        FIRST: numberArgument(1),
-                        SECOND: numberArgument(2)
-                    }
-                },
-                {
-                    opcode: 'animate',
-                    blockType: BlockType.REPORTER,
-                    text: 'animate [A] to [B] from [T1] sec to [T2] sec easing [EASING]',
-                    arguments: {
-                        A: numberArgument(0),
-                        B: numberArgument(100),
-                        T1: numberArgument(1),
-                        T2: numberArgument(2),
-                        EASING: {type: ArgumentType.STRING, menu: 'easing', defaultValue: 'ExpoOut'}
-                    }
-                },
-                {
-                    opcode: 'loopValue',
-                    blockType: BlockType.REPORTER,
-                    text: 'loop [A] to [B] every [DURATION] sec',
-                    arguments: {
-                        A: numberArgument(0),
-                        B: numberArgument(100),
-                        DURATION: numberArgument(2)
-                    }
-                },
-                {
-                    opcode: 'pingPongValue',
-                    blockType: BlockType.REPORTER,
-                    text: 'ping-pong [A] to [B] every [DURATION] sec',
-                    arguments: {
-                        A: numberArgument(0),
-                        B: numberArgument(100),
-                        DURATION: numberArgument(2)
-                    }
-                },
-                {
-                    opcode: 'wiggle',
-                    blockType: BlockType.REPORTER,
-                    text: 'wiggle frequency [FREQUENCY] amount [AMOUNT] seed [SEED]',
-                    arguments: {
-                        FREQUENCY: numberArgument(2),
-                        AMOUNT: numberArgument(20),
-                        SEED: numberArgument(1)
-                    }
-                },
-                {
-                    opcode: 'timeWithin',
-                    blockType: BlockType.BOOLEAN,
-                    text: translate('time within [T1] to [T2] sec', '[T1] から [T2] まで'),
-                    arguments: {
-                        T1: numberArgument(0),
-                        T2: numberArgument(1)
-                    }
-                },
-                {
-                    opcode: 'posterizeTime',
-                    blockType: BlockType.REPORTER,
-                    text: 'posterize time to [FPS] fps',
-                    arguments: {
-                        FPS: numberArgument(12)
-                    }
-                },
-                {
-                    opcode: 'interpolateColor',
-                    blockType: BlockType.REPORTER,
-                    text: 'interpolate color [A] to [B] from [T1] sec to [T2] sec easing [EASING]',
-                    arguments: {
-                        A: {type: ArgumentType.COLOR, defaultValue: '#ff3366'},
-                        B: {type: ArgumentType.COLOR, defaultValue: '#3366ff'},
-                        T1: numberArgument(0),
-                        T2: numberArgument(1),
-                        EASING: {type: ArgumentType.STRING, menu: 'easing', defaultValue: 'Linear'}
-                    }
-                },
-                {
-                    opcode: 'interpolateAngle',
-                    blockType: BlockType.REPORTER,
-                    text: 'interpolate angle [A] to [B] from [T1] sec to [T2] sec easing [EASING]',
-                    arguments: {
-                        A: numberArgument(0),
-                        B: numberArgument(360),
-                        T1: numberArgument(0),
-                        T2: numberArgument(1),
-                        EASING: {type: ArgumentType.STRING, menu: 'easing', defaultValue: 'Linear'}
-                    }
-                },
-                {
-                    opcode: 'interpolateVector',
-                    blockType: BlockType.REPORTER,
-                    text: 'interpolate vector [COMPONENT] from x: [X1] y: [Y1] z: [Z1] ' +
-                        'to x: [X2] y: [Y2] z: [Z2] from [T1] sec to [T2] sec easing [EASING]',
-                    arguments: {
-                        COMPONENT: {type: ArgumentType.STRING, menu: 'vectorComponent', defaultValue: 'x'},
-                        X1: numberArgument(0),
-                        Y1: numberArgument(0),
-                        Z1: numberArgument(0),
-                        X2: numberArgument(100),
-                        Y2: numberArgument(100),
-                        Z2: numberArgument(100),
-                        T1: numberArgument(0),
-                        T2: numberArgument(1),
-                        EASING: {type: ArgumentType.STRING, menu: 'easing', defaultValue: 'Linear'}
-                    }
-                },
-                {
-                    opcode: 'pass',
-                    blockType: BlockType.REPORTER,
-                    text: 'pass [POINTS] [COMPONENT] [TIME]',
-                    arguments: {
-                        POINTS: {
-                            type: ArgumentType.STRING,
-                            defaultValue: ''
-                        },
-                        COMPONENT: {type: ArgumentType.STRING, menu: 'pathComponent', defaultValue: 'x'},
-                        TIME: numberArgument(0)
-                    }
-                },
-                {
-                    opcode: 'numberCurve',
-                    blockType: BlockType.REPORTER,
-                    text: 'number curve [CURVE] at local time',
-                    arguments: {
-                        CURVE: {type: ArgumentType.STRING, defaultValue: '0:0; 0.4:120@ExpoOut; 1.2:90@BackOut; 2:100'}
-                    }
-                },
-                {
-                    opcode: 'colorCurve',
-                    blockType: BlockType.REPORTER,
-                    text: 'color curve [CURVE] at local time',
-                    arguments: {
-                        CURVE: {type: ArgumentType.STRING, defaultValue: '0:#ff3366; 1:#3366ff'}
-                    }
-                },
-                {
-                    opcode: 'angleCurve',
-                    blockType: BlockType.REPORTER,
-                    text: 'angle curve [CURVE] at local time',
-                    arguments: {
-                        CURVE: {type: ArgumentType.STRING, defaultValue: '0:350; 1:10'}
-                    }
-                },
-                {
-                    opcode: 'stepCurve',
-                    blockType: BlockType.REPORTER,
-                    text: 'step curve [CURVE] at local time',
-                    arguments: {
-                        CURVE: {type: ArgumentType.STRING, defaultValue: '0:one; 1:two'}
-                    }
-                },
-                {
-                    opcode: 'instanceId',
-                    blockType: BlockType.REPORTER,
-                    text: 'component instance id'
-                },
-                {
-                    opcode: 'instanceSeed',
-                    blockType: BlockType.REPORTER,
-                    text: 'component instance seed [SEED]',
-                    arguments: {
-                        SEED: numberArgument(1)
-                    }
-                }
-            ],
-            menus: {
-                blendMode: {
-                    acceptReporters: true,
-                    items: BLEND_MODES
-                },
-                easing: {
-                    acceptReporters: true,
-                    items: ANIMATION_EASING_TYPES
-                },
-                matteMode: {
-                    acceptReporters: true,
-                    items: MATTE_MODES
-                },
-                shapeType: {
-                    acceptReporters: true,
-                    items: SHAPE_TYPES
-                },
-                timeLoopMode: {
-                    acceptReporters: true,
-                    items: TIME_LOOP_MODES
-                },
-                localTimeMode: {
-                    acceptReporters: true,
-                    items: LOCAL_TIME_MODES
-                },
-                echoMode: {
-                    acceptReporters: true,
-                    items: ECHO_MODES
-                },
-                vectorComponent: {
-                    acceptReporters: true,
-                    items: VECTOR_COMPONENTS
-                },
-                pathComponent: {
-                    acceptReporters: true,
-                    items: ['x', 'y']
-                }
-            }
+            blocks: getObjectBlockDefinitions(translate),
+            menus: getObjectBlockMenus()
         });
     }
 
@@ -1388,61 +801,31 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
             videoMode: args.VIDEO_MODE,
             volume: args.VOLUME,
             width: args.WIDTH,
-            time: Object.prototype.hasOwnProperty.call(args, 'T1') ||
-                Object.prototype.hasOwnProperty.call(args, 'T2') ? {start: args.T1, end: args.T2} : null
+            time: getTimeRange(args)
+        }, util);
+    }
+
+    drawProceduralShape (shape, args, util, configuration) {
+        submitDraw(this.runtime, 'drawShape', {
+            shape,
+            color: args.COLOR,
+            opacity: args.OPACITY,
+            time: getTimeRange(args),
+            ...configuration
         }, util);
     }
 
     shape (args, util) {
-        const context = applyThreadComposition({
+        this.drawProceduralShape(normalizeShapeType(args.SHAPE), args, util, {
             height: args.HEIGHT,
             n: args.N,
             ratio: args.RATIO,
-            playbackId: getObjectPlaybackId(util),
             position: {x: args.PX, y: args.PY, z: args.PZ},
             radius: {inner: args.INNER, outer: args.OUTER},
             rotation: {x: args.RX, y: args.RY, z: args.RZ},
             scale: {x: args.SX, y: args.SY, z: args.SZ},
-            shape: normalizeShapeType(args.SHAPE),
-            width: args.WIDTH,
-            color: args.COLOR,
-            opacity: args.OPACITY,
-            time: Object.prototype.hasOwnProperty.call(args, 'T1') ||
-                Object.prototype.hasOwnProperty.call(args, 'T2') ? {start: args.T1, end: args.T2} : null
-        }, util, this.runtime);
-        if (util && util.thread && util.thread.objectSceneCapture) {
-            context.sceneCapture = util.thread.objectSceneCapture;
-        }
-        if (!context.time) delete context.time;
-        const manager = this.runtime.movieAssetManager;
-        if (manager && typeof manager.drawShape === 'function') {
-            const graphParent = util && util.thread && util.thread.objectFrameGraphParent;
-            const pendingDraw = graphParent ? manager.drawShape(util.target, context, graphParent) :
-                manager.drawShape(util.target, context);
-            trackPendingDraw(pendingDraw, util, manager);
-        }
-    }
-
-    drawProceduralShape (shape, args, util, configuration = {}) {
-        const context = applyThreadComposition(Object.assign({
-            playbackId: getObjectPlaybackId(util),
-            shape,
-            color: args.COLOR,
-            opacity: args.OPACITY,
-            time: Object.prototype.hasOwnProperty.call(args, 'T1') ||
-                Object.prototype.hasOwnProperty.call(args, 'T2') ? {start: args.T1, end: args.T2} : null
-        }, configuration), util, this.runtime);
-        if (util && util.thread && util.thread.objectSceneCapture) {
-            context.sceneCapture = util.thread.objectSceneCapture;
-        }
-        if (!context.time) delete context.time;
-        const manager = this.runtime.movieAssetManager;
-        if (manager && typeof manager.drawShape === 'function') {
-            const graphParent = util && util.thread && util.thread.objectFrameGraphParent;
-            const pendingDraw = graphParent ? manager.drawShape(util.target, context, graphParent) :
-                manager.drawShape(util.target, context);
-            trackPendingDraw(pendingDraw, util, manager);
-        }
+            width: args.WIDTH
+        });
     }
 
     arc (args, util) {
@@ -1483,8 +866,7 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
         const context = getGroupingContext(util);
         const node = this.createFrameGraphNode(FRAME_GRAPH_NODE_TYPES.GROUP, {}, context);
         if (node) context.objectFrameGraphParent = node;
-        const branchThread = runGroupingBranch(this.runtime, context, 1);
-        propagatePendingDraws(branchThread, util, this.runtime.movieAssetManager);
+        runBranchOfBlock(this.runtime, context, util);
     }
 
     simulation (args, util) {
@@ -1494,8 +876,7 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
             simulation: context.objectSimulationName
         }, context);
         if (node) context.objectFrameGraphParent = node;
-        const branchThread = runGroupingBranch(this.runtime, context, 1);
-        propagatePendingDraws(branchThread, util, this.runtime.movieAssetManager);
+        runBranchOfBlock(this.runtime, context, util);
     }
 
     transform (args, util) {
@@ -1527,13 +908,11 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
             const penFX = this.runtime.penFX;
             if (!manager || typeof manager.drawBakedLayer !== 'function' ||
                 !penFX || typeof penFX.beginLayer !== 'function' || penFX.beginLayer() === false) {
-                const branchThread = runGroupingBranch(this.runtime, context, 1);
-                propagatePendingDraws(branchThread, util, manager);
+                runBranchOfBlock(this.runtime, context, util);
                 return null;
             }
             const branchThread = runGroupingBranch(this.runtime, layerContext, 1);
-            const pendingDraws = branchThread && Array.isArray(branchThread.objectPendingDraws) ?
-                branchThread.objectPendingDraws.slice() : [];
+            const pendingDraws = getPendingDraws(branchThread);
             const finish = () => {
                 if (generation !== this.groupingGeneration) return;
                 const layer = penFX.endLayer();
@@ -1559,7 +938,7 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
         const context = getGroupingContext(util);
         const generation = this.groupingGeneration;
         const blendMode = normalizeBlendMode(args.BLEND);
-        const opacity = Math.max(0, Math.min(1, finiteNumber(args.OPACITY, 100) / 100));
+        const opacity = normalizeOpacity(args.OPACITY);
         const node = this.createFrameGraphNode(FRAME_GRAPH_NODE_TYPES.COMPOSITE, {
             blendMode,
             opacity,
@@ -1575,8 +954,7 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
             const penFX = this.runtime.penFX;
             if (penFX && typeof penFX.beginGroup === 'function') penFX.beginGroup();
             const branchThread = runGroupingBranch(this.runtime, context, 1);
-            const pendingDraws = branchThread && Array.isArray(branchThread.objectPendingDraws) ?
-                branchThread.objectPendingDraws.slice() : [];
+            const pendingDraws = getPendingDraws(branchThread);
             const endGroup = () => {
                 if (generation === this.groupingGeneration && penFX && typeof penFX.endGroup === 'function') {
                     penFX.endGroup({blendMode, opacity});
@@ -1616,14 +994,12 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
             const penFX = this.runtime.penFX;
             if (!penFX || typeof penFX.beginMatte !== 'function' ||
                 typeof penFX.beginMatteMask !== 'function' || typeof penFX.endMatte !== 'function') {
-                const sourceThread = runGroupingBranch(this.runtime, context, 1);
-                propagatePendingDraws(sourceThread, util, this.runtime.movieAssetManager);
+                runBranchOfBlock(this.runtime, context, util);
                 return null;
             }
             if (penFX.beginMatte() === false) return null;
             const sourceThread = runGroupingBranch(this.runtime, context, 1);
-            const sourceDraws = sourceThread && Array.isArray(sourceThread.objectPendingDraws) ?
-                sourceThread.objectPendingDraws.slice() : [];
+            const sourceDraws = getPendingDraws(sourceThread);
             const runMask = () => {
                 if (generation !== this.groupingGeneration) return null;
                 if (penFX.beginMatteMask() === false) {
@@ -1631,8 +1007,7 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
                     return null;
                 }
                 const maskThread = runGroupingBranch(this.runtime, context, 2);
-                const maskDraws = maskThread && Array.isArray(maskThread.objectPendingDraws) ?
-                    maskThread.objectPendingDraws.slice() : [];
+                const maskDraws = getPendingDraws(maskThread);
                 const finishMatte = () => {
                     if (generation === this.groupingGeneration) penFX.endMatte({mode});
                 };
@@ -1648,7 +1023,7 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
     renderPass (args, util) {
         const context = getGroupingContext(util);
         const generation = this.groupingGeneration;
-        const passName = String(args.NAME || '').trim() || 'pass';
+        const passName = normalizePassName(args.NAME);
         const node = this.createFrameGraphNode(FRAME_GRAPH_NODE_TYPES.COMPOSITE, {
             operation: 'render-pass',
             passName
@@ -1662,14 +1037,12 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
             if (generation !== this.groupingGeneration) return null;
             const penFX = this.runtime.penFX;
             if (!penFX || typeof penFX.beginGroup !== 'function' || typeof penFX.endGroup !== 'function') {
-                const branchThread = runGroupingBranch(this.runtime, context, 1);
-                propagatePendingDraws(branchThread, util, this.runtime.movieAssetManager);
+                runBranchOfBlock(this.runtime, context, util);
                 return null;
             }
             penFX.beginGroup();
             const branchThread = runGroupingBranch(this.runtime, context, 1);
-            const pendingDraws = branchThread && Array.isArray(branchThread.objectPendingDraws) ?
-                branchThread.objectPendingDraws.slice() : [];
+            const pendingDraws = getPendingDraws(branchThread);
             const finish = () => {
                 if (generation === this.groupingGeneration) {
                     penFX.endGroup({composite: false, passName});
@@ -1683,28 +1056,22 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
     }
 
     drawPass (args) {
+        const passName = normalizePassName(args.NAME);
+        const options = {blendMode: normalizeBlendMode(args.BLEND), opacity: normalizeOpacity(args.OPACITY)};
         const manager = this.runtime.movieAssetManager;
         if (manager && typeof manager.enqueueFrameGraphDrawPass === 'function' &&
-            manager.enqueueFrameGraphDrawPass(String(args.NAME || '').trim() || 'pass', {
-                blendMode: normalizeBlendMode(args.BLEND),
-                opacity: Math.max(0, Math.min(1, finiteNumber(args.OPACITY, 100) / 100))
-            })) return;
+            manager.enqueueFrameGraphDrawPass(passName, options)) return;
         const penFX = this.runtime.penFX;
-        if (!penFX || typeof penFX.drawRenderPass !== 'function') return;
-        penFX.drawRenderPass(String(args.NAME || '').trim() || 'pass', {
-            blendMode: normalizeBlendMode(args.BLEND),
-            opacity: Math.max(0, Math.min(1, finiteNumber(args.OPACITY, 100) / 100))
-        });
+        if (penFX && typeof penFX.drawRenderPass === 'function') penFX.drawRenderPass(passName, options);
     }
 
     clearPass (args) {
+        const passName = normalizePassName(args.NAME);
         const manager = this.runtime.movieAssetManager;
         if (manager && typeof manager.enqueueFrameGraphClearPass === 'function' &&
-            manager.enqueueFrameGraphClearPass(String(args.NAME || '').trim() || 'pass')) return;
+            manager.enqueueFrameGraphClearPass(passName)) return;
         const penFX = this.runtime.penFX;
-        if (penFX && typeof penFX.clearRenderPass === 'function') {
-            penFX.clearRenderPass(String(args.NAME || '').trim() || 'pass');
-        }
+        if (penFX && typeof penFX.clearRenderPass === 'function') penFX.clearRenderPass(passName);
     }
 
     repeat (args, util) {
@@ -1731,16 +1098,14 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
             };
             const node = this.createFrameGraphNode(FRAME_GRAPH_NODE_TYPES.TRANSFORM, {transform}, context);
             if (node) context.objectFrameGraphParent = node;
-            const branchThread = runGroupingBranch(this.runtime, context, 1);
-            propagatePendingDraws(branchThread, util, this.runtime.movieAssetManager);
+            runBranchOfBlock(this.runtime, context, util);
         }
     }
 
     timeOffset (args, util) {
         const context = getGroupingContext(util);
         context.objectTimeOffset = finiteNumber(context.objectTimeOffset) + finiteNumber(args.TIME);
-        const branchThread = runGroupingBranch(this.runtime, context, 1);
-        propagatePendingDraws(branchThread, util, this.runtime.movieAssetManager);
+        runBranchOfBlock(this.runtime, context, util);
     }
 
     // The hidden compatibility time blocks: their scopes are `legacy`, so easing and PenFX ignore them as before.
@@ -1752,8 +1117,7 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
         const context = getGroupingContext(util);
         const inherited = Array.isArray(context.objectTimeScopes) ? context.objectTimeScopes : [];
         context.objectTimeScopes = inherited.concat([scope]);
-        const branchThread = runGroupingBranch(this.runtime, context, 1);
-        propagatePendingDraws(branchThread, util, this.runtime.movieAssetManager);
+        runBranchOfBlock(this.runtime, context, util);
     }
 
     // Evaluate the substack at the local time t' of MODE (see createLocalTimeScope). Unlike the hidden time blocks,
@@ -1784,8 +1148,7 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
         });
         const reference = samples.find(sample => sample.reference) || samples[samples.length - 1];
         if (samples.length === 1) {
-            const branchThread = runGroupingBranch(this.runtime, sampleContext(reference), 1);
-            propagatePendingDraws(branchThread, util, this.runtime.movieAssetManager);
+            runBranchOfBlock(this.runtime, sampleContext(reference), util);
             return;
         }
         // Node properties stay plain data (the frame graph is JSON): the composer is looked up by its key.
@@ -1799,8 +1162,7 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
         const node = this.createFrameGraphNode(FRAME_GRAPH_NODE_TYPES.TIME_SAMPLE, properties, context);
         if (!node) {
             // Outside a frame (a clicked script) there is nothing to accumulate into: draw the reference sample.
-            const branchThread = runGroupingBranch(this.runtime, sampleContext(reference), 1);
-            propagatePendingDraws(branchThread, util, this.runtime.movieAssetManager);
+            runBranchOfBlock(this.runtime, sampleContext(reference), util);
             return;
         }
         for (const sample of samples) {
@@ -2021,8 +1383,7 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
             if (penFX && typeof penFX.beginGroup === 'function') penFX.beginGroup();
             const state = {effectCapture: false, node: null, pendingDraws: null, penFX};
             const objectThread = runGroupingBranch(this.runtime, {...context, groupingState: state}, 1);
-            const pendingDraws = objectThread && Array.isArray(objectThread.objectPendingDraws) ?
-                objectThread.objectPendingDraws.slice() : [];
+            const pendingDraws = getPendingDraws(objectThread);
             const effects = state.effectCapture ? penFX.endEffectCapture() : null;
             const applyEffects = () => {
                 if (effects && generation === this.groupingGeneration &&

@@ -620,7 +620,8 @@ Scene の固定ライトは持たない。`lights === null` のときは Objects
 | ファイル | 仕様上の責務 |
 | --- | --- |
 | `src/lib/make-toolbox-xml.js` | 現行ツールボックスのカテゴリと表示ブロック |
-| `scratch-vm/src/lib/object-blocks.js` | Objects の登録、primitive、入力、互換 opcode |
+| `scratch-vm/src/lib/object-block-definitions.js` | Objects ブロックの opcode、文言、入力、メニュー |
+| `scratch-vm/src/lib/object-blocks.js` | Objects の登録、primitive、互換 opcode の実行 |
 | `src/lib/object-blocks-ui.js` | Objects の資産選択・モデル・ビデオ UI |
 | `scratch-vm/src/lib/movie-asset-manager.js` | MovieAssetManager の状態と初期化 |
 | `scratch-vm/src/lib/movie-asset-manager-state.js` | MovieAssetManager が持つ状態の一覧と初期値 |
