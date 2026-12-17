@@ -895,6 +895,7 @@ class Timeline extends React.Component {
                             <button
                                 aria-label={timeline.playing ? 'Pause' : 'Play'}
                                 className={styles.playButton}
+                                disabled={timeline.recording}
                                 title={timeline.playing ? 'Pause (Space)' : 'Play (Space)'}
                                 type="button"
                                 onClick={this.handlePlayPause}
@@ -1082,7 +1083,7 @@ class Timeline extends React.Component {
                             [styles.isRecording]: timeline.recording
                         })}
                     >
-                        {timeline.recording ? (timeline.playing ? 'Rendering…' : 'Render paused') : null}
+                        {timeline.recording ? 'Rendering…' : null}
                     </span>
                     <div
                         aria-label="Timeline zoom"

@@ -34,6 +34,8 @@ const MovieAssetManagerSoundExportMethods = {
             const handleRenderError = error => {
                 renderErrorEmitted = true;
                 cleanup();
+                // A failed draw or decode does not stop the timeline by itself.
+                if (this.timeline.recording) this.stopTimeline();
                 reject(error);
             };
 

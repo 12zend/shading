@@ -1867,6 +1867,35 @@ describe('MovieAssetManager rendering performance', () => {
         expect(manager.exportTimeline).not.toHaveBeenCalled();
     });
 
+    test('a render error stops the rendering and rejects the export', async () => {
+        const manager = makeTimelineManager();
+        delete manager.emit;
+        manager.exportTimeline = jest.fn(() => Promise.resolve());
+
+        const exportPromise = manager.renderAndExportTimeline();
+        manager.emit('renderError', new Error('Could not decode the video.'));
+
+        await expect(exportPromise).rejects.toThrow('Could not decode the video.');
+        expect(manager.timeline.recording).toBe(false);
+        expect(manager.timeline.offlineRendering).toBe(false);
+        expect(manager.exportTimeline).not.toHaveBeenCalled();
+    });
+
+    test('playing, pausing and seeking leave a running export alone', () => {
+        const manager = makeTimelineManager();
+        manager.renderTimeline({start: 1, end: 2});
+        const timeline = {...manager.timeline};
+        manager.runtime.stopAll.mockClear();
+
+        manager.playTimeline();
+        manager.pauseTimeline();
+        manager.seekTimeline(5);
+
+        expect(manager.timeline).toEqual(timeline);
+        expect(manager.runtime.stopAll).not.toHaveBeenCalled();
+        manager.stopTimeline();
+    });
+
     test('keeps a world-rendered model fixed to the stage instead of projecting a flat sprite', () => {
         const manager = makeManager();
         const target = makeTarget();

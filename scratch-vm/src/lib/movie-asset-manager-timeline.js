@@ -49,36 +49,45 @@ const MovieAssetManagerTimelineMethods = {
         return Math.min(this.timeline.duration, this.getFrameTime(this.getFrameIndexAtTime(time)));
     },
 
-    serializeTimeline () {
+    // The export range as saved values may have it, clamped to the timeline.
+    normalizeTimelineRange (start, end) {
+        const rangeStart = clamp(toNumber(start), 0, this.timeline.duration);
         return {
-            duration: this.timeline.duration,
-            exportFormat: this.timeline.exportFormat,
-            framerate: this.timeline.framerate,
-            height: this.timeline.height,
-            keyframes: this.getTimelineKeyframes(),
-            rangeEnd: this.timeline.rangeEnd,
-            rangeStart: this.timeline.rangeStart,
-            reuseFrames: this.timeline.reuseFrames,
-            sound: this.timeline.sound,
-            width: this.timeline.width
+            rangeEnd: clamp(toNumber(end, this.timeline.duration), rangeStart, this.timeline.duration),
+            rangeStart
         };
     },
 
+    // What is saved in the project.
+    serializeTimeline () {
+        return {
+            ...this.getTimelineSettings(),
+            keyframes: this.getTimelineKeyframes(),
+            sound: this.timeline.sound
+        };
+    },
+
+    // What the settings dialog edits.
     getTimelineSettings () {
-        const rangeStart = clamp(toNumber(this.timeline.rangeStart), 0, this.timeline.duration);
         return {
             duration: this.timeline.duration,
             exportFormat: this.normalizeRenderingFormat(this.timeline.exportFormat),
             framerate: this.timeline.framerate,
             height: this.timeline.height,
-            rangeEnd: clamp(
-                toNumber(this.timeline.rangeEnd, this.timeline.duration),
-                rangeStart,
-                this.timeline.duration
-            ),
-            rangeStart,
+            ...this.normalizeTimelineRange(this.timeline.rangeStart, this.timeline.rangeEnd),
             reuseFrames: this.timeline.reuseFrames !== false,
             width: this.timeline.width
+        };
+    },
+
+    // What the timeline panel shows.
+    getTimelineState () {
+        return {
+            ...this.serializeTimeline(),
+            currentTime: this.timeline.currentTime,
+            frameCount: Array.isArray(this.renderingFrames) ? this.renderingFrames.length : 0,
+            playing: this.timeline.playing,
+            recording: this.timeline.recording
         };
     },
 
@@ -94,9 +103,7 @@ const MovieAssetManagerTimelineMethods = {
             hasSettings ? settings.framerate : currentFramerate
         );
         this.timeline.height = Math.max(1, Math.round(toNumber(settings.height, stageHeight)));
-        this.timeline.initializePromises = new Set();
-        this.timeline.initializeThreads = [];
-        this.timeline.initializing = false;
+        this.resetInitialize();
         this.timeline.offlineRenderScheduled = false;
         this.timeline.offlineRenderTimer = null;
         this.timeline.offlineRendering = false;
@@ -108,17 +115,10 @@ const MovieAssetManagerTimelineMethods = {
         this.timeline.previewFrameIndex = null;
         this.timeline.startClockAfterInitialize = false;
         this.timeline.recording = false;
-        this.timeline.rangeStart = clamp(toNumber(settings.rangeStart), 0, this.timeline.duration);
-        this.timeline.rangeEnd = clamp(
-            toNumber(settings.rangeEnd, this.timeline.duration),
-            this.timeline.rangeStart,
-            this.timeline.duration
-        );
-        this.timeline.renderFrameThreads = [];
+        Object.assign(this.timeline, this.normalizeTimelineRange(settings.rangeStart, settings.rangeEnd));
+        this.resetFrameEvaluation();
         this.timeline.sound = String(settings.sound || '');
         this.timeline.reuseFrames = settings.reuseFrames !== false;
-        this.timeline.waitingForFrame = false;
-        this.timeline.waitingForVideo = false;
         this.timeline.width = Math.max(1, Math.round(toNumber(settings.width, stageWidth)));
         this.setTimelineClock(0, true);
         if (hasSettings) {
@@ -131,30 +131,6 @@ const MovieAssetManagerTimelineMethods = {
         const duration = Number(value);
         if (!Number.isFinite(duration) || duration <= 0) return TIMELINE_DEFAULT_DURATION;
         return Math.min(TIMELINE_MAX_DURATION, Math.max(0.1, duration));
-    },
-
-    getTimelineState () {
-        const rangeStart = clamp(toNumber(this.timeline.rangeStart), 0, this.timeline.duration);
-        return {
-            currentTime: this.timeline.currentTime,
-            duration: this.timeline.duration,
-            exportFormat: this.normalizeRenderingFormat(this.timeline.exportFormat),
-            frameCount: Array.isArray(this.renderingFrames) ? this.renderingFrames.length : 0,
-            framerate: this.timeline.framerate,
-            height: this.timeline.height,
-            keyframes: this.getTimelineKeyframes(),
-            playing: this.timeline.playing,
-            rangeEnd: clamp(
-                toNumber(this.timeline.rangeEnd, this.timeline.duration),
-                rangeStart,
-                this.timeline.duration
-            ),
-            rangeStart,
-            recording: this.timeline.recording,
-            reuseFrames: this.timeline.reuseFrames !== false,
-            sound: this.timeline.sound,
-            width: this.timeline.width
-        };
     },
 
     emitTimelineChanged () {
@@ -230,7 +206,31 @@ const MovieAssetManagerTimelineMethods = {
         if (clock) clock._paused = false;
     },
 
+    // Drop everything the current frame has started: its staged drawing, pending draws and simulation steps.
+    cancelFrameWork () {
+        this.cancelFrameTransaction();
+        this.cancelPendingObjectDraws();
+        this.cancelSimulationWork();
+    },
+
+    // Forget the threads and renders the current frame waits for.
+    resetFrameEvaluation () {
+        this.timeline.renderFrameThreads = [];
+        this.timeline.waitingForFrame = false;
+        this.timeline.waitingForVideo = false;
+    },
+
+    // Forget an `initialize` that has not finished.
+    resetInitialize () {
+        this.timeline.initializePromises = new Set();
+        this.timeline.initializeThreads = [];
+        this.timeline.initializing = false;
+    },
+
+    // While an export renders, only the export moves the timeline: playing, pausing and seeking do nothing.
+    // stopTimeline cancels the export.
     playTimeline () {
+        if (this.timeline.recording) return;
         this.cancelFrameTransaction();
         this.cancelPendingObjectDraws();
         if (this.timeline.currentTime >= this.timeline.duration) this.timeline.currentTime = 0;
@@ -241,9 +241,7 @@ const MovieAssetManagerTimelineMethods = {
         this.timeline.pendingFrame = true;
         this.timeline.playing = true;
         this.timeline.previewFrameIndex = null;
-        this.timeline.renderFrameThreads = [];
-        this.timeline.waitingForFrame = false;
-        this.timeline.waitingForVideo = false;
+        this.resetFrameEvaluation();
         // Playback starts from `initialize`, wherever the playhead is. The clock and timeline sounds wait for it.
         this.setTimelineClock(this.timeline.currentTime, true);
         this.timeline.startClockAfterInitialize = true;
@@ -282,9 +280,8 @@ const MovieAssetManagerTimelineMethods = {
     },
 
     pauseTimeline () {
-        this.cancelFrameTransaction();
-        this.cancelPendingObjectDraws();
-        this.cancelSimulationWork();
+        if (this.timeline.recording) return;
+        this.cancelFrameWork();
         const clock = this.runtime.ioDevices.clock;
         if (this.timeline.playing && !this.timeline.startClockAfterInitialize) {
             this.timeline.currentTime = this.snapTimelineTime(getTimelineClockTime(clock));
@@ -295,12 +292,8 @@ const MovieAssetManagerTimelineMethods = {
         }
         this.timeline.playing = false;
         this.timeline.startClockAfterInitialize = false;
-        this.timeline.initializePromises = new Set();
-        this.timeline.initializeThreads = [];
-        this.timeline.initializing = false;
-        this.timeline.renderFrameThreads = [];
-        this.timeline.waitingForFrame = false;
-        this.timeline.waitingForVideo = false;
+        this.resetInitialize();
+        this.resetFrameEvaluation();
         this.setTimelineClock(this.timeline.currentTime, true);
         this.stopTimelineSounds();
         this.runtime.stopAll();
@@ -310,20 +303,14 @@ const MovieAssetManagerTimelineMethods = {
     },
 
     stopTimeline () {
-        this.cancelFrameTransaction();
-        this.cancelPendingObjectDraws();
-        this.cancelSimulationWork();
+        this.cancelFrameWork();
         const cancelledRendering = this.timeline.recording;
         this.playedTimelineSoundBlocks.clear();
         this.timeline.playing = false;
         this.timeline.recording = false;
         this.timeline.startClockAfterInitialize = false;
-        this.timeline.initializePromises = new Set();
-        this.timeline.initializeThreads = [];
-        this.timeline.initializing = false;
-        this.timeline.renderFrameThreads = [];
-        this.timeline.waitingForFrame = false;
-        this.timeline.waitingForVideo = false;
+        this.resetInitialize();
+        this.resetFrameEvaluation();
         this.stopTimelineSounds();
         this.runtime.stopAll();
         this.restorePreviewRendererSize();
@@ -335,9 +322,8 @@ const MovieAssetManagerTimelineMethods = {
     },
 
     seekTimeline (seconds) {
-        this.cancelFrameTransaction();
-        this.cancelPendingObjectDraws();
-        this.cancelSimulationWork();
+        if (this.timeline.recording) return;
+        this.cancelFrameWork();
         const wasPlaying = this.timeline.playing;
         this.playedTimelineSoundBlocks.clear();
         this.stopTimelineSounds();
@@ -346,14 +332,10 @@ const MovieAssetManagerTimelineMethods = {
         const restartInitialize = wasPlaying && this.timeline.startClockAfterInitialize;
         this.timeline.startClockAfterInitialize = false;
         this.setTimelineClock(this.snapTimelineTime(seconds), !wasPlaying);
-        this.timeline.initializePromises = new Set();
-        this.timeline.initializeThreads = [];
-        this.timeline.initializing = false;
+        this.resetInitialize();
         this.timeline.pendingFrame = true;
         this.timeline.previewFrameIndex = null;
-        this.timeline.renderFrameThreads = [];
-        this.timeline.waitingForFrame = false;
-        this.timeline.waitingForVideo = false;
+        this.resetFrameEvaluation();
         if (restartInitialize) {
             this.setTimelineClock(this.timeline.currentTime, true);
             this.timeline.startClockAfterInitialize = true;
@@ -402,18 +384,8 @@ const MovieAssetManagerTimelineMethods = {
         if (Object.prototype.hasOwnProperty.call(settings, 'reuseFrames')) {
             this.timeline.reuseFrames = settings.reuseFrames !== false;
         }
-        const currentRangeStart = toNumber(this.timeline.rangeStart);
-        const currentRangeEnd = toNumber(this.timeline.rangeEnd, this.timeline.duration);
-        this.timeline.rangeStart = clamp(
-            toNumber(settings.rangeStart, currentRangeStart),
-            0,
-            this.timeline.duration
-        );
-        this.timeline.rangeEnd = clamp(
-            toNumber(settings.rangeEnd, Math.max(this.timeline.rangeStart, currentRangeEnd)),
-            this.timeline.rangeStart,
-            this.timeline.duration
-        );
+        const {rangeStart = this.timeline.rangeStart, rangeEnd = this.timeline.rangeEnd} = settings;
+        Object.assign(this.timeline, this.normalizeTimelineRange(rangeStart, rangeEnd));
         this.timeline.width = Math.max(1, Math.min(4096, Math.round(toNumber(settings.width, this.timeline.width))));
         this.vm.setFramerate(this.timeline.framerate);
         if (this.timeline.currentTime > this.timeline.duration || previousDuration !== this.timeline.duration) {
@@ -671,9 +643,7 @@ const MovieAssetManagerTimelineMethods = {
         this.timeline.recording = false;
         this.timeline.playing = false;
         this.timeline.pendingFrame = false;
-        this.timeline.waitingForFrame = false;
-        this.timeline.waitingForVideo = false;
-        this.timeline.renderFrameThreads = [];
+        this.resetFrameEvaluation();
         this.setTimelineClock(this.getRenderEndTime(), true);
         this.runtime.stopAll();
         this.restorePreviewRendererSize();
@@ -687,9 +657,7 @@ const MovieAssetManagerTimelineMethods = {
         this.timeline.recording = false;
         this.timeline.playing = false;
         this.timeline.pendingFrame = false;
-        this.timeline.waitingForFrame = false;
-        this.timeline.waitingForVideo = false;
-        this.timeline.renderFrameThreads = [];
+        this.resetFrameEvaluation();
         this.runtime.stopAll();
         this.restorePreviewRendererSize();
         this.setTimelineClock(this.timeline.currentTime, true);
@@ -699,25 +667,15 @@ const MovieAssetManagerTimelineMethods = {
     },
 
     renderTimeline (options = {}) {
-        this.cancelFrameTransaction();
-        this.cancelPendingObjectDraws();
-        this.cancelSimulationWork();
+        this.cancelFrameWork();
         this.playedTimelineSoundBlocks.clear();
         this.stopTimelineSounds();
         this.runtime.stopAll();
         const reuseFrames = options.reuseFrames === true;
         this.clearRenderingFrames({preserveCache: reuseFrames});
         this.resizeRendererForTimeline();
-        const rangeStart = clamp(
-            toNumber(options.start, this.timeline.rangeStart),
-            0,
-            this.timeline.duration
-        );
-        const rangeEnd = clamp(
-            toNumber(options.end, this.timeline.rangeEnd || this.timeline.duration),
-            rangeStart,
-            this.timeline.duration
-        );
+        const {start = this.timeline.rangeStart, end = this.timeline.rangeEnd} = options;
+        const {rangeStart, rangeEnd} = this.normalizeTimelineRange(start, end);
         this.timeline.currentTime = rangeStart;
         this.timeline.pendingFrame = true;
         this.timeline.playing = false;
@@ -727,11 +685,9 @@ const MovieAssetManagerTimelineMethods = {
         this.timeline.renderFrameIndex = rangeEnd === rangeStart ?
             this.getFrameIndexAtTime(rangeStart) : this.getFirstFrameIndexFrom(rangeStart);
         this.timeline.startClockAfterInitialize = false;
-        this.timeline.renderFrameThreads = [];
+        this.resetFrameEvaluation();
         this.timeline.renderedThisStep = false;
         this.timeline.reuseFramesDuringRender = reuseFrames;
-        this.timeline.waitingForFrame = false;
-        this.timeline.waitingForVideo = false;
         this.prepareOfflineRendering();
         this.setTimelineClock(this.getFrameTime(this.timeline.renderFrameIndex), true);
         this.startTimelineInitialize();
@@ -870,9 +826,7 @@ const MovieAssetManagerTimelineMethods = {
             this.timeline.waitingForVideo = waitingForVideo;
             return;
         }
-        this.timeline.renderFrameThreads = [];
-        this.timeline.waitingForFrame = false;
-        this.timeline.waitingForVideo = false;
+        this.resetFrameEvaluation();
         if (!this.timeline.reusedFrameThisStep && this.redoFrameForSimulation()) return;
         this.timeline.simulationRequests = [];
         this.timeline.simulationRedos = 0;
