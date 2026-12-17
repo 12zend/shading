@@ -1,6 +1,6 @@
-import BlockType from '../extension-support/block-type';
 import Thread from '../engine/thread';
 
+import BlockContributions from './block-contributions';
 import {ANIMATION_EASING_TYPES} from './movie-easing';
 import {
     FRAME_GRAPH_NODE_TYPES,
@@ -513,60 +513,15 @@ const getProjectFramerate = runtime => {
     return Number.isFinite(loopRate) && loopRate > 0 ? loopRate : DEFAULT_PROJECT_FRAMERATE;
 };
 
-// Blocks that plugins add to the Objects category. Each contribution is {id, blocks, menus, methods}: blocks and
-// menus use the getInfo() format, and methods[opcode](args, util) runs a block.
-const getObjectBlockContributions = runtime => {
-    if (!(runtime.objectBlockContributions instanceof Map)) runtime.objectBlockContributions = new Map();
-    return runtime.objectBlockContributions;
-};
-
-const findObjectBlockContribution = (runtime, opcode) => {
-    for (const contribution of getObjectBlockContributions(runtime).values()) {
-        if (contribution.blocks.some(block => block.opcode === opcode)) return contribution;
-    }
-    return null;
-};
-
-const refreshObjectBlocks = vm => {
-    const extensionManager = vm.extensionManager;
-    if (!extensionManager || !extensionManager.isExtensionLoaded(EXTENSION_ID)) return Promise.resolve();
-    return Promise.resolve(extensionManager.refreshBlocks(EXTENSION_ID)).catch(() => {});
-};
+const contributedBlocks = new BlockContributions(EXTENSION_ID, 'Objects');
 
 /**
  * Add blocks to the Objects category.
  * @param {object} vm VM with the Objects extension.
- * @param {object} contribution {id, blocks, menus, methods}.
+ * @param {object} contribution {id, blocks, menus, methods}; see BlockContributions.
  * @returns {Function} Removes the blocks again.
  */
-const registerObjectBlocks = (vm, contribution) => {
-    if (!contribution || !Array.isArray(contribution.blocks)) throw new TypeError('Object blocks need a blocks list.');
-    const id = String(contribution.id || '');
-    if (!id) throw new TypeError('Object blocks need an id.');
-    const contributions = getObjectBlockContributions(vm.runtime);
-    if (contributions.has(id)) throw new Error(`Object blocks ${id} are already registered.`);
-    const blocks = contribution.blocks.filter(block => block && typeof block === 'object');
-    const methods = Object.assign({}, contribution.methods);
-    for (const block of blocks) {
-        if (!/^[a-z0-9_]+$/i.test(String(block.opcode || ''))) {
-            throw new Error(`Invalid Objects block opcode: ${block.opcode}`);
-        }
-        if (findObjectBlockContribution(vm.runtime, block.opcode)) {
-            throw new Error(`The Objects block ${block.opcode} is already registered.`);
-        }
-        if (typeof methods[block.opcode] !== 'function') {
-            throw new TypeError(`Objects block ${block.opcode} needs a method.`);
-        }
-    }
-    const entry = {id, blocks, menus: Object.assign({}, contribution.menus), methods};
-    contributions.set(id, entry);
-    refreshObjectBlocks(vm);
-    return () => {
-        if (contributions.get(id) !== entry) return;
-        contributions.delete(id);
-        refreshObjectBlocks(vm);
-    };
-};
+const registerObjectBlocks = (vm, contribution) => contributedBlocks.register(vm, contribution);
 
 const createObjectBlocksClass = vm => class ObjectBlocks {
     constructor () {
@@ -713,7 +668,7 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
 
     getInfo () {
         const translate = (english, japanese) => localize(resolveLocale(null, vm), english, japanese);
-        return this.addContributedBlocks({
+        return contributedBlocks.addToInfo(this, this.runtime, {
             id: EXTENSION_ID,
             name: translate('Objects', 'レイヤー'),
             color1: PRIMARY,
@@ -722,43 +677,6 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
             blocks: getObjectBlockDefinitions(translate),
             menus: getObjectBlockMenus()
         });
-    }
-
-    // Append the blocks and menus that plugins contributed (registerObjectBlocks) after the core ones.
-    addContributedBlocks (info) {
-        const coreOpcodes = new Set(info.blocks.map(block => block.opcode));
-        for (const contribution of getObjectBlockContributions(this.runtime).values()) {
-            for (const block of contribution.blocks) {
-                if (coreOpcodes.has(block.opcode)) continue;
-                const func = `contributed_${block.opcode}`;
-                if (typeof this[func] !== 'function') {
-                    // Commands must not hand a value (or Promise) back to the VM.
-                    this[func] = (args, util) => {
-                        const owner = findObjectBlockContribution(this.runtime, block.opcode);
-                        if (!owner) return;
-                        const ownBlock = owner.blocks.find(candidate => candidate.opcode === block.opcode);
-                        if (!ownBlock.blockType || ownBlock.blockType === BlockType.COMMAND) {
-                            owner.methods[block.opcode](args, util);
-                            return;
-                        }
-                        return owner.methods[block.opcode](args, util);
-                    };
-                }
-                info.blocks.push(Object.assign({}, block, {func}));
-            }
-            for (const name of Object.keys(contribution.menus)) {
-                if (Object.prototype.hasOwnProperty.call(info.menus, name)) continue;
-                const menu = contribution.menus[name];
-                if (menu && typeof menu.items === 'function') {
-                    const func = `contributedMenu_${name}`;
-                    this[func] = (...menuArgs) => menu.items(...menuArgs);
-                    info.menus[name] = Object.assign({}, menu, {items: func});
-                } else {
-                    info.menus[name] = menu;
-                }
-            }
-        }
-        return info;
     }
 
     clear () {

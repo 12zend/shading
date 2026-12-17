@@ -10,6 +10,7 @@ import Cast from '../util/cast';
 import Thread from '../engine/thread';
 import Variable from '../engine/variable';
 
+import BlockContributions from './block-contributions';
 import {getEvaluationTime} from './object-animation';
 import {localize, resolveLocale} from './movie-block-l10n';
 import {hashParts, randomInRange, seededRandomValue} from './simulation/seeded-random';
@@ -363,18 +364,15 @@ const renderRandom = (runtime, util, seed) => {
     return seededRandomValue('render', seed, hashParts(time), call);
 };
 
-// Blocks that plugins add to the Simulation category: {id, blocks, menus, methods}, like registerObjectBlocks.
-const getSimulationBlockContributions = runtime => {
-    if (!(runtime.simulationBlockContributions instanceof Map)) runtime.simulationBlockContributions = new Map();
-    return runtime.simulationBlockContributions;
-};
+const contributedBlocks = new BlockContributions(EXTENSION_ID, 'Simulation');
 
-const findSimulationBlockContribution = (runtime, opcode) => {
-    for (const contribution of getSimulationBlockContributions(runtime).values()) {
-        if (contribution.blocks.some(block => block.opcode === opcode)) return contribution;
-    }
-    return null;
-};
+/**
+ * Add blocks to the Simulation category.
+ * @param {VirtualMachine} vm The VM.
+ * @param {object} contribution {id, blocks, menus, methods}; see BlockContributions.
+ * @returns {Function} Removes the blocks again.
+ */
+const registerSimulationBlocks = (vm, contribution) => contributedBlocks.register(vm, contribution);
 
 const createSimulationBlocksClass = vm => class SimulationBlocks {
     constructor () {
@@ -387,8 +385,7 @@ const createSimulationBlocksClass = vm => class SimulationBlocks {
         const name = defaultValue => ({type: ArgumentType.STRING, defaultValue});
         const number = defaultValue => ({type: ArgumentType.NUMBER, defaultValue});
         const key = defaultValue => ({type: ArgumentType.STRING, defaultValue});
-        const contributed = getSimulationBlockContributions(this.runtime);
-        const info = {
+        return contributedBlocks.addToInfo(this, this.runtime, {
             id: EXTENSION_ID,
             name: translate('Simulation', 'シミュレーション', 'しみゅれーしょん'),
             color1: PRIMARY,
@@ -534,39 +531,7 @@ const createSimulationBlocksClass = vm => class SimulationBlocks {
             menus: {
                 simulationName: {acceptReporters: true, items: 'getSimulationNames'}
             }
-        };
-        for (const contribution of contributed.values()) {
-            for (const block of contribution.blocks) {
-                const func = `contributed_${block.opcode}`;
-                if (typeof this[func] !== 'function') {
-                    this[func] = (args, util) => {
-                        const owner = findSimulationBlockContribution(this.runtime, block.opcode);
-                        if (!owner) return;
-                        const ownBlock = owner.blocks.find(candidate => candidate.opcode === block.opcode);
-                        // Commands must not hand a value (or Promise) back to the VM.
-                        if (!ownBlock.blockType || ownBlock.blockType === BlockType.COMMAND ||
-                            ownBlock.blockType === BlockType.CONDITIONAL) {
-                            owner.methods[block.opcode](args, util);
-                            return;
-                        }
-                        return owner.methods[block.opcode](args, util);
-                    };
-                }
-                info.blocks.push(Object.assign({}, block, {func}));
-            }
-            for (const menuName of Object.keys(contribution.menus)) {
-                if (Object.prototype.hasOwnProperty.call(info.menus, menuName)) continue;
-                const menu = contribution.menus[menuName];
-                if (menu && typeof menu.items === 'function') {
-                    const func = `contributedMenu_${menuName}`;
-                    this[func] = (...menuArgs) => menu.items(...menuArgs);
-                    info.menus[menuName] = Object.assign({}, menu, {items: func});
-                } else {
-                    info.menus[menuName] = menu;
-                }
-            }
-        }
-        return info;
+        });
     }
 
     getSimulationNames () {
@@ -689,43 +654,6 @@ const createSimulationBlocksClass = vm => class SimulationBlocks {
         const index = listIndex(args.INDEX, list.length);
         return index < 0 ? '' : list[index];
     }
-};
-
-const refreshSimulationBlocks = vm => {
-    const extensionManager = vm.extensionManager;
-    if (!extensionManager || !extensionManager.isExtensionLoaded(EXTENSION_ID)) return Promise.resolve();
-    return Promise.resolve(extensionManager.refreshBlocks(EXTENSION_ID)).catch(() => {});
-};
-
-const registerSimulationBlocks = (vm, contribution) => {
-    if (!contribution || !Array.isArray(contribution.blocks)) {
-        throw new TypeError('Simulation blocks need a blocks list.');
-    }
-    const id = String(contribution.id || '');
-    if (!id) throw new TypeError('Simulation blocks need an id.');
-    const contributions = getSimulationBlockContributions(vm.runtime);
-    if (contributions.has(id)) throw new Error(`Simulation blocks ${id} are already registered.`);
-    const blocks = contribution.blocks.filter(block => block && typeof block === 'object');
-    const methods = Object.assign({}, contribution.methods);
-    for (const block of blocks) {
-        if (!/^[a-z0-9_]+$/i.test(String(block.opcode || ''))) {
-            throw new Error(`Invalid Simulation block opcode: ${block.opcode}`);
-        }
-        if (findSimulationBlockContribution(vm.runtime, block.opcode)) {
-            throw new Error(`The Simulation block ${block.opcode} is already registered.`);
-        }
-        if (typeof methods[block.opcode] !== 'function') {
-            throw new TypeError(`Simulation block ${block.opcode} needs a method.`);
-        }
-    }
-    const entry = {id, blocks, menus: Object.assign({}, contribution.menus), methods};
-    contributions.set(id, entry);
-    refreshSimulationBlocks(vm);
-    return () => {
-        if (contributions.get(id) !== entry) return;
-        contributions.delete(id);
-        refreshSimulationBlocks(vm);
-    };
 };
 
 /**

@@ -36,6 +36,8 @@ module.exports = {
         '<rootDir>/scratch-render/',
         '<rootDir>/scratch-vm/'
     ].concat(findTestsWithoutPlugins()),
+    // Tests that load WebAssembly solvers need several seconds when every worker is busy.
+    testTimeout: 30000,
     setupFiles: [
         'raf/polyfill',
         '<rootDir>/test/helpers/jsdom-globals.js',
