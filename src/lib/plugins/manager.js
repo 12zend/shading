@@ -114,6 +114,8 @@ class ShadingPluginManager extends EventEmitter {
         this.objectBlockOwners = new Map();
         this.simulationBlockOwners = new Map();
         this.objectToolboxXML = new Map();
+        // Numbers block contributions so that each gets its own key.
+        this.contributionCount = 0;
         this.penFXMethods = new Map();
         this.orphanData = new Map();
         this.projectReferences = [];
@@ -297,9 +299,25 @@ class ShadingPluginManager extends EventEmitter {
         record.exports = null;
         record.readyPromise = null;
         record.state = 'inactive';
-        // Plugins that depend on this one cannot keep running.
+        // Plugins that depend on this one cannot keep running. They start again with it (_activateDependents).
         for (const other of this.records.values()) {
-            if ((other.manifest.dependencies || []).includes(record.id)) this._deactivate(other);
+            if (!this.isActive(other.id) || !(other.manifest.dependencies || []).includes(record.id)) continue;
+            this._deactivate(other);
+            other.state = 'error';
+            other.error = `Requires plugin: ${record.id}`;
+        }
+    }
+
+    // Start the enabled plugins that could not run without `id`.
+    _activateDependents (id) {
+        if (!this.isActive(id)) return;
+        for (const other of this.records.values()) {
+            if (!other.enabled || other.state !== 'error' || !(other.manifest.dependencies || []).includes(id)) {
+                continue;
+            }
+            other.state = 'inactive';
+            this._activate(other);
+            this._activateDependents(other.id);
         }
     }
 
@@ -406,14 +424,7 @@ class ShadingPluginManager extends EventEmitter {
         const record = this._createRecord(archive, stored, review.signature || null);
         this.records.set(id, record);
         const ready = this._activate(record);
-        // Plugins that were waiting for this dependency can start now.
-        for (const other of this.records.values()) {
-            if (other !== record && other.enabled && other.state === 'error' &&
-                (other.manifest.dependencies || []).includes(id)) {
-                other.state = 'inactive';
-                this._activate(other);
-            }
-        }
+        this._activateDependents(id);
         this.emit('changed');
         if (ready) await ready;
         if (record.state === 'error') throw new Error(record.error);
@@ -503,6 +514,7 @@ class ShadingPluginManager extends EventEmitter {
         if (record.enabled) {
             if (record.state === 'error') record.state = 'inactive';
             this._activate(record);
+            this._activateDependents(id);
         } else {
             this._deactivate(record);
         }
@@ -708,7 +720,7 @@ class ShadingPluginManager extends EventEmitter {
      * @returns {Function} Removes the blocks.
      */
     addObjectBlocks (pluginId, contribution) {
-        const key = `${pluginId}:${this.objectToolboxXML.size}:${Date.now()}`;
+        const key = `${pluginId}:${++this.contributionCount}`;
         const unregister = registerObjectBlocks(this.vm, Object.assign({}, contribution, {id: key}));
         const opcodes = (contribution.blocks || []).map(block => block && block.opcode).filter(Boolean);
         for (const opcode of opcodes) this.objectBlockOwners.set(opcode, pluginId);
@@ -725,7 +737,7 @@ class ShadingPluginManager extends EventEmitter {
     }
 
     addSimulationBlocks (pluginId, contribution) {
-        const key = `${pluginId}:simulation:${this.simulationBlockOwners.size}:${Date.now()}`;
+        const key = `${pluginId}:${++this.contributionCount}`;
         const unregister = registerSimulationBlocks(this.vm, Object.assign({}, contribution, {id: key}));
         const opcodes = (contribution.blocks || []).map(block => block && block.opcode).filter(Boolean);
         for (const opcode of opcodes) this.simulationBlockOwners.set(opcode, pluginId);

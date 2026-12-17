@@ -245,6 +245,31 @@ describe('plugin manager', () => {
         expect(again.isActive('text-tools')).toBe(true);
     });
 
+    test('restarts dependent plugins when the plugin they need is updated or enabled again', async () => {
+        const manager = new ShadingPluginManager(createVM(), {storage: new MemoryPluginStorage()});
+        await manager.init();
+        const dependent = (id, dependency) => pluginZip({
+            main: 'exports.activate = () => {};',
+            manifest: {id, name: id, dependencies: [dependency]}
+        });
+        await install(manager, await pluginZip());
+        await install(manager, await dependent('uses-tools', 'text-tools'));
+        await install(manager, await dependent('uses-uses-tools', 'uses-tools'));
+
+        await install(manager, await pluginZip({manifest: {version: '1.1.0'}}));
+        expect(manager.getPlugins().map(plugin => plugin.state)).toEqual(['active', 'active', 'active']);
+
+        await manager.setEnabled('text-tools', false);
+        expect(manager.getPlugins().find(plugin => plugin.id === 'uses-tools')).toMatchObject({
+            error: 'Requires plugin: text-tools',
+            state: 'error'
+        });
+        expect(manager.isActive('uses-uses-tools')).toBe(false);
+
+        await manager.setEnabled('text-tools', true);
+        expect(manager.getPlugins().map(plugin => plugin.state)).toEqual(['active', 'active', 'active']);
+    });
+
     test('reviews several zips together and installs the chosen ones with dependencies first', async () => {
         const manager = new ShadingPluginManager(createVM(), {storage: new MemoryPluginStorage()});
         await manager.init();

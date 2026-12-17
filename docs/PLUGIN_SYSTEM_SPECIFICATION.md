@@ -302,7 +302,8 @@ state, error, dispose, exports, readyPromise, stored`。
 1. `exports.deactivate()` を呼ぶ（例外はログのみ）。
 2. `dispose()` で API 経由の登録をすべて逆順に取り消し、blob URL を revoke。
 3. `state: 'inactive'`。
-4. このプラグインに依存する他のプラグインも再帰的に無効化。
+4. このプラグインに依存する他のプラグインも再帰的に無効化し、`error`（`Requires plugin: <id>`）にする。依存先が
+   再び有効になると自動で再開する（`_activateDependents`）。
 
 ### 8.5 インストール・更新・削除
 
