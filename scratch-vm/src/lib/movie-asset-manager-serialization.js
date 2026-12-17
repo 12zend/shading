@@ -110,15 +110,14 @@ const MovieAssetManagerSerializationMethods = {
             return record.loadPromise;
         }
         if (typeof document === 'undefined' || !document.fonts || !document.fonts.load) return null;
-        if (this.fontLoadedCache instanceof Set && this.fontLoadedCache.has(lower)) return null;
-        if (this.fontLoadingPromises instanceof Map && this.fontLoadingPromises.has(lower)) {
+        if (this.fontLoadedCache.has(lower)) return null;
+        if (this.fontLoadingPromises.has(lower)) {
             return this.fontLoadingPromises.get(lower);
         }
         const descriptor = `96px "${fontName}"`;
         if (document.fonts.check) {
             try {
                 if (document.fonts.check(descriptor)) {
-                    if (!(this.fontLoadedCache instanceof Set)) this.fontLoadedCache = new Set();
                     this.fontLoadedCache.add(lower);
                     return null;
                 }
@@ -129,11 +128,9 @@ const MovieAssetManagerSerializationMethods = {
         const loadPromise = document.fonts.load(descriptor)
             .catch(() => {})
             .then(() => {
-                if (this.fontLoadingPromises instanceof Map) this.fontLoadingPromises.delete(lower);
-                if (!(this.fontLoadedCache instanceof Set)) this.fontLoadedCache = new Set();
+                this.fontLoadingPromises.delete(lower);
                 this.fontLoadedCache.add(lower);
             });
-        if (!(this.fontLoadingPromises instanceof Map)) this.fontLoadingPromises = new Map();
         // Deduplicate concurrent loads for the same family issued by rapid Draw text calls.
         this.fontLoadingPromises.set(lower, loadPromise);
         return loadPromise;
@@ -142,7 +139,6 @@ const MovieAssetManagerSerializationMethods = {
     serializeCostumeGroups (targetId) {
         const originalTargets = this.runtime.targets.filter(target => target.isOriginal);
         const result = [];
-        if (!(this.costumeGroups instanceof Map)) return result;
         for (const [groupTargetId, groups] of this.costumeGroups) {
             if (targetId && groupTargetId !== targetId) continue;
             const target = originalTargets.find(item => item.id === groupTargetId);
@@ -180,7 +176,6 @@ const MovieAssetManagerSerializationMethods = {
     },
 
     replaceCostumeGroups (entries) {
-        if (!(this.costumeGroups instanceof Map)) this.costumeGroups = new Map();
         this.costumeGroups.clear();
         const originalTargets = this.runtime.targets.filter(target => target.isOriginal);
         for (const entry of entries || []) {

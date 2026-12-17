@@ -85,7 +85,7 @@ const MovieAssetManagerTimelineMethods = {
         return {
             ...this.serializeTimeline(),
             currentTime: this.timeline.currentTime,
-            frameCount: Array.isArray(this.renderingFrames) ? this.renderingFrames.length : 0,
+            frameCount: this.renderingFrames.length,
             playing: this.timeline.playing,
             recording: this.timeline.recording
         };
@@ -363,8 +363,8 @@ const MovieAssetManagerTimelineMethods = {
         // Only simulations whose definition changed are computed again; editing a render-frame script keeps them.
         this.syncSimulationDefinitions();
         this.renderCacheGeneration = (Number(this.renderCacheGeneration) || 0) + 1;
-        if (this.renderingFrameCache instanceof Map) this.renderingFrameCache.clear();
-        if (this.renderingSoundEventCache instanceof Map) this.renderingSoundEventCache.clear();
+        this.renderingFrameCache.clear();
+        this.renderingSoundEventCache.clear();
         this.requestTimelinePreviewRefresh();
     },
 
@@ -459,7 +459,6 @@ const MovieAssetManagerTimelineMethods = {
     },
 
     reportSimulationError ({name, error}) {
-        if (!(this.simulationErrorKeys instanceof Set)) this.simulationErrorKeys = new Set();
         const message = error && error.message ? error.message : String(error);
         const key = `${name}\u0000${message}`;
         if (this.simulationErrorKeys.has(key)) return;
@@ -519,13 +518,11 @@ const MovieAssetManagerTimelineMethods = {
 
     // Forget the sound events recorded while evaluating the current export frame.
     discardFrameSoundEvents () {
-        if (!this.timeline.recording || !Array.isArray(this.renderingSoundEvents)) return;
+        if (!this.timeline.recording) return;
         const frame = this.timeline.renderFrameIndex;
         this.renderingSoundEvents = this.renderingSoundEvents.filter(event => {
             if (Number(event.frame) !== frame) return true;
-            if (event.dedupeKey && this.playedTimelineSoundBlocks instanceof Set) {
-                this.playedTimelineSoundBlocks.delete(event.dedupeKey);
-            }
+            this.playedTimelineSoundBlocks.delete(event.dedupeKey);
             return false;
         });
     },
@@ -576,13 +573,11 @@ const MovieAssetManagerTimelineMethods = {
         addSet(this.timeline.initializePromises);
         addSet(this.blockingVideoRenders);
         add(this.frameGraphRenderPromise);
-        if (this.targetStates instanceof Map) {
-            for (const state of this.targetStates.values()) {
-                add(state.objectDrawPromise);
-                add(state.modelRenderPromise);
-                add(state.textRenderPromise);
-                add(state.videoRenderPromise);
-            }
+        for (const state of this.targetStates.values()) {
+            add(state.objectDrawPromise);
+            add(state.modelRenderPromise);
+            add(state.textRenderPromise);
+            add(state.videoRenderPromise);
         }
         return promises;
     },
@@ -772,24 +767,15 @@ const MovieAssetManagerTimelineMethods = {
         }
         this.timeline.pendingFrame = false;
         this.timeline.renderedThisStep = true;
-        if (this.timeline.recording && this.timeline.reuseFramesDuringRender &&
-            this.renderingFrameCache instanceof Map) {
-            const cachedFrame = this.renderingFrameCache.get(
-                this.getRenderingFrameCacheKey(this.timeline.renderFrameIndex)
-            );
+        if (this.timeline.recording && this.timeline.reuseFramesDuringRender) {
+            const cacheKey = this.getRenderingFrameCacheKey(this.timeline.renderFrameIndex);
+            const cachedFrame = this.renderingFrameCache.get(cacheKey);
             if (cachedFrame) {
-                if (!Array.isArray(this.renderingFrames)) this.renderingFrames = [];
-                if (!Array.isArray(this.renderingFrameNumbers)) this.renderingFrameNumbers = [];
                 this.renderingFrames.push(cachedFrame);
                 this.renderingFrameNumbers.push(this.timeline.renderFrameIndex);
-                if (this.renderingSoundEventCache instanceof Map) {
-                    const cachedEvents = this.renderingSoundEventCache.get(
-                        this.getRenderingFrameCacheKey(this.timeline.renderFrameIndex)
-                    ) || [];
-                    for (const event of cachedEvents) {
-                        this.renderingSoundEvents.push({...event});
-                        if (event.dedupeKey) this.playedTimelineSoundBlocks.add(event.dedupeKey);
-                    }
+                for (const event of this.renderingSoundEventCache.get(cacheKey) || []) {
+                    this.renderingSoundEvents.push({...event});
+                    this.playedTimelineSoundBlocks.add(event.dedupeKey);
                 }
                 this.timeline.reusedFrameThisStep = true;
                 this.emit('renderingFramesChanged', this.renderingFrames.length);
@@ -840,7 +826,6 @@ const MovieAssetManagerTimelineMethods = {
                 try {
                     this.addRenderingFrame();
                 } catch (error) {
-                    if (!Array.isArray(this.renderingFrameErrors)) this.renderingFrameErrors = [];
                     this.renderingFrameErrors.push({
                         frame: this.timeline.renderFrameIndex,
                         message: error && error.message ? error.message : String(error),

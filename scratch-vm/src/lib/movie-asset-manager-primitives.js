@@ -239,7 +239,6 @@ const MovieAssetManagerPrimitiveMethods = {
 
     trackBlockingVideoRender (promise) {
         if (!promise || typeof promise.then !== 'function') return promise;
-        if (!(this.blockingVideoRenders instanceof Set)) this.blockingVideoRenders = new Set();
         this.blockingVideoRenders.add(promise);
         const finish = () => this.blockingVideoRenders.delete(promise);
         promise.then(finish, error => {
@@ -250,7 +249,7 @@ const MovieAssetManagerPrimitiveMethods = {
     },
 
     hasBlockingVideoRenders () {
-        return this.blockingVideoRenders instanceof Set && this.blockingVideoRenders.size > 0;
+        return this.blockingVideoRenders.size > 0;
     },
 
     hasActiveRenderFrameThreads () {
@@ -270,7 +269,6 @@ const MovieAssetManagerPrimitiveMethods = {
     hasPendingVisualRenders () {
         if (this.frameGraphRenderPromise ||
             (this.frameGraphRenderer && this.frameGraphRenderer.pendingRender)) return true;
-        if (!(this.targetStates instanceof Map)) return false;
         for (const state of this.targetStates.values()) {
             if (state.objectDrawPromise || state.objectDrawQueue.length > 0) return true;
             if (state.requestedMode === 'model' && state.modelRenderPromise) return true;

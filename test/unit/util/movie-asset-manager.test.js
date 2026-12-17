@@ -10,6 +10,7 @@ import {
     COSTUME_GROUP_SOURCE,
     MovieAssetManager
 } from '../../../scratch-vm/src/lib/movie-asset-manager';
+import createManagerState from '../../../scratch-vm/src/lib/movie-asset-manager-state';
 import {TEXT_BITMAP_RESOLUTION} from '../../../scratch-vm/src/lib/movie-asset-manager-constants';
 import {FRAME_GRAPH_NODE_TYPES, MovieFrameGraphRenderer} from '../../../scratch-vm/src/lib/movie-frame-graph';
 
@@ -26,7 +27,7 @@ jest.mock('scratch-render/src/MovieTexture', () => class {
 });
 
 const makeManager = () => {
-    const manager = Object.create(MovieAssetManager.prototype);
+    const manager = Object.assign(Object.create(MovieAssetManager.prototype), createManagerState());
     manager.runtime = {
         _primitives: {},
         fontManager: {
@@ -1190,7 +1191,7 @@ describe('MovieAssetManager rendering performance', () => {
 
     test('keeps paused timeline scrubbing silent', () => {
         const manager = makeTimelineManager();
-        manager.startSoundAtTime = jest.fn();
+        manager.startSound = jest.fn();
         const target = {
             blocks: {
                 getBlock: jest.fn(() => ({opcode: 'event_renderframe'}))
@@ -1207,13 +1208,13 @@ describe('MovieAssetManager rendering performance', () => {
             }
         });
 
-        expect(manager.startSoundAtTime).not.toHaveBeenCalled();
+        expect(manager.startSound).not.toHaveBeenCalled();
     });
 
     test('does not restart a time-based sound on every render-frame step', () => {
         const manager = makeTimelineManager();
         manager.timeline.playing = true;
-        manager.startSoundAtTime = jest.fn();
+        manager.startSound = jest.fn();
         const target = {
             id: 'main',
             sprite: {sounds: [{name: 'Beat'}]}
@@ -1226,8 +1227,13 @@ describe('MovieAssetManager rendering performance', () => {
         manager.playSoundAtTime({SOUND_MENU: 'Beat', TIME: 0.5}, util);
         manager.playSoundAtTime({SOUND_MENU: 'Beat', TIME: 0.5}, util);
 
-        expect(manager.startSoundAtTime).toHaveBeenCalledTimes(1);
-        expect(manager.startSoundAtTime).toHaveBeenCalledWith(target, target.sprite.sounds[0], 0.5);
+        expect(manager.startSound).toHaveBeenCalledTimes(1);
+        expect(manager.startSound).toHaveBeenCalledWith(target, target.sprite.sounds[0], {
+            offset: 0.5,
+            pan: 0,
+            speed: 1,
+            volume: 100
+        });
     });
 
     test('records the sound offset when rendering a time-based sound', () => {
@@ -1349,7 +1355,7 @@ describe('MovieAssetManager rendering performance', () => {
         manager.installPrimitives();
         manager.timeline.playing = true;
         manager.timeline.currentTime = 0;
-        manager.startRangedSoundPlayback = jest.fn();
+        manager.startSound = jest.fn();
 
         const result = manager.runtime._primitives.sound_playattime({
             SOUND_MENU: 'Beat',
@@ -1360,7 +1366,7 @@ describe('MovieAssetManager rendering performance', () => {
         }, {target, thread: {peekStack: () => 'ranged-sound'}});
 
         expect(result).toBeUndefined();
-        expect(manager.startRangedSoundPlayback).toHaveBeenCalled();
+        expect(manager.startSound).toHaveBeenCalled();
     });
 
     test('records frame-based sounds for deterministic export without playing them', () => {

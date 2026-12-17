@@ -1,4 +1,9 @@
-import {getRenderingFrameBlob, drawRenderingFrame, withRenderingFrames} from './movie-rendering-frame-store';
+import {
+    drawRenderingFrame,
+    getRenderingFrameBlob,
+    MovieRenderingFrameStore,
+    withRenderingFrames
+} from './movie-rendering-frame-store';
 import JSZip from '@turbowarp/jszip';
 import WavEncoder from 'wav-encoder';
 
@@ -10,9 +15,10 @@ import {
 } from './movie-asset-manager-constants';
 import {
     clamp,
+    copyArrayBuffer,
     toNumber
 } from './movie-asset-manager-utils';
-import {getMasterGain, mixClipsInto} from './movie-audio-mix';
+import {getMasterGain, mergeContiguousClips, mixClipsInto, shiftClipsToRange} from './movie-audio-mix';
 import downloadBlob from './download-blob';
 
 const DEFAULT_AUDIO_SAMPLE_RATE = 48000;
@@ -73,6 +79,261 @@ const createCanvas = (width, height) => {
 };
 
 const MovieAssetManagerRenderExportMethods = {
+    renderAndExportTimeline (options = {}) {
+        let cancelled = false;
+        let renderErrorEmitted = false;
+        const rendering = new Promise((resolve, reject) => {
+            const cleanup = () => {
+                // eslint-disable-next-line no-use-before-define
+                this.removeListener('timelineRenderComplete', handleComplete);
+                // eslint-disable-next-line no-use-before-define
+                this.removeListener('timelineRenderCancelled', handleCancelled);
+                // eslint-disable-next-line no-use-before-define
+                this.removeListener('renderError', handleRenderError);
+            };
+            const handleComplete = () => {
+                cleanup();
+                resolve();
+            };
+            const handleCancelled = () => {
+                cancelled = true;
+                cleanup();
+                reject(new Error('Rendering was stopped before the MP4 export completed.'));
+            };
+            const handleRenderError = error => {
+                renderErrorEmitted = true;
+                cleanup();
+                // A failed draw or decode does not stop the timeline by itself.
+                if (this.timeline.recording) this.stopTimeline();
+                reject(error);
+            };
+
+            this.once('timelineRenderComplete', handleComplete);
+            this.once('timelineRenderCancelled', handleCancelled);
+            this.once('renderError', handleRenderError);
+            try {
+                this.renderTimeline(options);
+            } catch (error) {
+                this.restorePreviewRendererSize();
+                cleanup();
+                reject(error);
+            }
+        });
+
+        return rendering
+            .then(() => this.exportTimeline(options))
+            .catch(error => {
+                if (!cancelled && !renderErrorEmitted) this.emit('renderError', error);
+                throw error;
+            });
+    },
+
+    exportTimeline (options = {}) {
+        const target = this.runtime.targets.find(item => item.isOriginal && !item.isStage);
+        const format = this.normalizeRenderingFormat(options.format || this.timeline.exportFormat);
+        if (format === 'png-sequence') return this.exportRenderingPngSequence();
+        if (format === 'png-frame') return this.exportRenderingFramePng(options.frameIndex);
+        if (format === 'audio-wav') {
+            return this.exportRenderingAudioWav(target, this.timeline.sound, this.timeline.framerate);
+        }
+        return this.exportRenderingVideo(
+            target,
+            this.timeline.sound,
+            this.timeline.framerate,
+            format
+        );
+    },
+
+    captureRenderingFrame () {
+        if (typeof document === 'undefined') {
+            throw new Error('Rendering frames are only available in a browser.');
+        }
+        const renderer = this.runtime.renderer;
+        if (!renderer || !renderer.canvas) {
+            throw new Error('The stage renderer is not ready.');
+        }
+        if (this.timeline.recording) this.resizeRendererForTimeline();
+        if (typeof renderer.draw === 'function') renderer.draw();
+
+        const [stageWidth, stageHeight] = this.getStageSize();
+        const width = Math.max(1, Number(renderer.canvas.width) || stageWidth);
+        const height = Math.max(1, Number(renderer.canvas.height) || stageHeight);
+        const frame = document.createElement('canvas');
+        frame.width = width;
+        frame.height = height;
+        const context = frame.getContext('2d');
+        if (!context) throw new Error('Could not create a rendering frame.');
+        context.drawImage(renderer.canvas, 0, 0, width, height);
+        frame.reusable = false;
+        return frame;
+    },
+
+    addRenderingFrame () {
+        if (!this.renderingFrameStore) this.renderingFrameStore = new MovieRenderingFrameStore();
+        const frame = this.renderingFrameStore.capture(this.captureRenderingFrame());
+        this.renderingFrameWrite = frame.ready;
+        this.renderingFrames.push(frame);
+        // Frames added by the legacy block are numbered in order; renderFrameIndex is left over from the last export.
+        const frameIndex = this.timeline.recording ?
+            Number(this.timeline.renderFrameIndex) : this.renderingFrames.length - 1;
+        this.renderingFrameNumbers.push(frameIndex);
+        this.renderingFrameCache.set(this.getRenderingFrameCacheKey(frameIndex), frame);
+        this.renderingSoundEventCache.set(
+            this.getRenderingFrameCacheKey(frameIndex),
+            this.renderingSoundEvents.filter(event => Number(event.frame) === frameIndex).map(event => ({...event}))
+        );
+        this.emit('renderingFramesChanged', this.renderingFrames.length);
+        return frame;
+    },
+
+    clearRenderingFrames (options = {}) {
+        this.renderingFrames.length = 0;
+        this.renderingFrameNumbers.length = 0;
+        this.renderingFrameErrors.length = 0;
+        if (!options.preserveCache) {
+            if (this.renderingFrameStore) this.renderingFrameStore.release();
+            this.renderingFrameStore = null;
+            this.renderingFrameWrite = null;
+            this.renderingFrameCache.clear();
+            this.renderingSoundEventCache.clear();
+        }
+        this.renderingSoundEvents.length = 0;
+        this.emit('renderingFramesChanged', 0);
+    },
+
+    // Decode with the project's audio engine, or with Web Audio when it does not accept the data.
+    async decodeAudioAsset (data, preferredAudio) {
+        const audioEngine = this.runtime.audioEngine;
+        if (audioEngine && typeof audioEngine.decodeSoundPlayer === 'function') {
+            try {
+                const player = await audioEngine.decodeSoundPlayer({data});
+                if (player && player.buffer) {
+                    return {buffer: player.buffer, context: audioEngine.audioContext, ownsContext: false};
+                }
+            } catch (error) {
+                // Scratch audio does not accept every container, such as videos; Web Audio may still decode it.
+            }
+        }
+
+        let context = (preferredAudio && preferredAudio.context) || (audioEngine && audioEngine.audioContext);
+        let ownsContext = false;
+        const AudioContextConstructor = typeof window === 'undefined' ? null :
+            window.AudioContext || window.webkitAudioContext;
+        if (!context && AudioContextConstructor) {
+            context = new AudioContextConstructor();
+            ownsContext = true;
+        }
+        if (!context || typeof context.decodeAudioData !== 'function') {
+            throw new Error('Audio export is not supported in this browser.');
+        }
+        try {
+            const buffer = await context.decodeAudioData(copyArrayBuffer(data));
+            return {buffer, context, ownsContext};
+        } catch (error) {
+            this.closeOwnedAudioContext({context, ownsContext});
+            throw error;
+        }
+    },
+
+    // Close the context of decoded audio if the export created it; the audio engine's context is left running.
+    closeOwnedAudioContext (audio) {
+        if (!audio || !audio.ownsContext || !audio.context || typeof audio.context.close !== 'function') return;
+        Promise.resolve(audio.context.close()).catch(() => {});
+    },
+
+    decodeRenderingSound (sound, preferredAudio) {
+        const data = sound && sound.asset && sound.asset.data;
+        return data ? this.decodeAudioAsset(data, preferredAudio) : null;
+    },
+
+    async decodeRenderingVideoAudio (video, preferredAudio) {
+        const data = video && video.asset && video.asset.data;
+        if (!data) return null;
+        try {
+            return await this.decodeAudioAsset(data, preferredAudio);
+        } catch (error) {
+            // A video without an audio track cannot be decoded. It is exported silent.
+            return null;
+        }
+    },
+
+    /**
+     * Decode every sound event recorded while the frames were rendered.
+     * @param {object} target sprite that holds the legacy timeline sound.
+     * @param {string} requestedSound name of the legacy timeline sound, if the project has one.
+     * @param {number} framerate frame rate of the export.
+     * @returns {Promise<?object>} `{clips, context, ownsContext}` with clips as described in movie-audio-mix.js, timed
+     *     from the first exported frame, or null when the export is silent.
+     */
+    async decodeRenderingAudio (target, requestedSound, framerate) {
+        const clips = [];
+        const legacySound = this.getRenderingSound(target, requestedSound);
+        if (requestedSound && !legacySound) {
+            throw new Error('The selected rendering sound could not be found.');
+        }
+        if (legacySound) {
+            clips.push({
+                frame: 0,
+                pan: 0,
+                pitch: 0,
+                sound: legacySound,
+                volume: 100
+            });
+        }
+        for (const event of this.renderingSoundEvents || []) clips.push(event);
+        if (!clips.length) return null;
+
+        let sharedAudio = null;
+        const decodedClips = [];
+        // Ranged sound blocks record one clip per frame. Decode each asset only once:
+        // retaining a full AudioBuffer per clip can exhaust memory before encoding starts.
+        // Keep this cache local so subsequent exports pick up changed assets and contexts.
+        const decodedSounds = new Map();
+        const decodedVideos = new Map();
+        for (const clip of clips) {
+            const source = clip.video || clip.sound;
+            const cache = clip.video ? decodedVideos : decodedSounds;
+            const key = (source && source.asset) || source;
+            if (!cache.has(key)) {
+                const decoded = clip.video ?
+                    await this.decodeRenderingVideoAudio(clip.video, sharedAudio) :
+                    await this.decodeRenderingSound(clip.sound, sharedAudio);
+                cache.set(key, decoded);
+            }
+            const decoded = cache.get(key);
+            if (!decoded || !decoded.buffer) continue;
+            if (!sharedAudio) sharedAudio = decoded;
+            const numericPlaybackRate = Number(clip.playbackRate);
+            const decodedClip = {
+                buffer: decoded.buffer,
+                offset: Math.max(0, toNumber(clip.offset)),
+                pan: clamp(toNumber(clip.pan), -100, 100) / 100,
+                playbackRate: Number.isFinite(numericPlaybackRate) && numericPlaybackRate > 0 ?
+                    numericPlaybackRate : Math.pow(2, toNumber(clip.pitch) / 120),
+                startTime: Math.max(0, Number.isFinite(Number(clip.startTime)) ?
+                    Number(clip.startTime) : toNumber(clip.frame) / framerate),
+                volume: clamp(toNumber(clip.volume, 100), 0, 100) / 100
+            };
+            if (Number.isFinite(Number(clip.duration))) {
+                decodedClip.duration = Math.max(0, Number(clip.duration));
+            }
+            decodedClips.push(decodedClip);
+        }
+        // Frame numbers count from the start of the timeline, but the movie starts at the first exported frame.
+        const firstFrame = this.renderingFrameNumbers && this.renderingFrameNumbers.length ?
+            this.renderingFrameNumbers[0] : 0;
+        const movieClips = mergeContiguousClips(shiftClipsToRange(decodedClips, firstFrame / framerate));
+        if (!movieClips.length) {
+            this.closeOwnedAudioContext(sharedAudio);
+            return null;
+        }
+        return {
+            clips: movieClips,
+            context: sharedAudio.context,
+            ownsContext: sharedAudio.ownsContext
+        };
+    },
+
     normalizeRenderingFramerate (value) {
         const framerate = Number(value);
         if (!Number.isFinite(framerate) || framerate <= 0) return RENDERING_DEFAULT_FRAME_RATE;
@@ -277,7 +538,7 @@ const MovieAssetManagerRenderExportMethods = {
     },
 
     async exportRenderingVideo (target, requestedSound, requestedFramerate, requestedFormat = 'mp4', options = {}) {
-        const frames = Array.isArray(this.renderingFrames) ? this.renderingFrames.slice() : [];
+        const frames = this.renderingFrames.slice();
         if (frames.length === 0) {
             throw new Error('Add at least one rendering frame before exporting.');
         }
@@ -313,10 +574,10 @@ const MovieAssetManagerRenderExportMethods = {
     },
 
     async exportRenderingPngSequence () {
-        const frames = Array.isArray(this.renderingFrames) ? this.renderingFrames.slice() : [];
+        const frames = this.renderingFrames.slice();
         if (!frames.length) throw new Error('Add at least one rendering frame before exporting.');
         const result = await withRenderingFrames(frames, async () => {
-            const frameNumbers = Array.isArray(this.renderingFrameNumbers) ? this.renderingFrameNumbers : [];
+            const frameNumbers = this.renderingFrameNumbers;
             const zip = new JSZip();
             const digits = Math.max(4, String(Math.max(...frameNumbers, frames.length - 1)).length);
             for (let index = 0; index < frames.length; index++) {
@@ -341,14 +602,14 @@ const MovieAssetManagerRenderExportMethods = {
     },
 
     async exportRenderingFramePng (requestedIndex) {
-        const frames = Array.isArray(this.renderingFrames) ? this.renderingFrames : [];
+        const frames = this.renderingFrames;
         if (!frames.length) throw new Error('Add at least one rendering frame before exporting.');
         const result = await withRenderingFrames(frames, async () => {
             const numericIndex = Number(requestedIndex);
             const index = Number.isFinite(numericIndex) ?
                 clamp(Math.round(numericIndex), 0, frames.length - 1) : frames.length - 1;
             const blob = await getRenderingFrameBlob(frames[index]);
-            const frameNumbers = Array.isArray(this.renderingFrameNumbers) ? this.renderingFrameNumbers : [];
+            const frameNumbers = this.renderingFrameNumbers;
             const frameNumber = Number.isFinite(Number(frameNumbers[index])) ? frameNumbers[index] : index;
             downloadBlob(`rendering-frame-${String(frameNumber).padStart(4, '0')}.png`, blob);
             this.emit('renderingExported', {blob, format: 'png-frame', frameCount: 1, frameNumber});

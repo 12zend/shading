@@ -356,7 +356,7 @@ const MovieAssetManagerTransformMethods = {
             typeof this.runtime.renderer.updateDrawableVisible !== 'function'
         ) return;
         const state = this.getTargetState(target);
-        if ((this.projectionBatchDepth || 0) > 0) return;
+        if (this.projectionBatchDepth > 0) return;
         const camera = requestedCamera || this.getAppliedCamera() || {
             focalLength: DEFAULT_FOCAL_LENGTH,
             position: {x: 0, y: 0, z: 0},

@@ -665,15 +665,11 @@ const MovieAssetManagerMediaMethods = {
         const requested = typeof requestedFont === 'string' && requestedFont ?
             requestedFont : String(requestedFont || 'sans-serif');
         const lower = requested.toLowerCase();
-        if (this.fontLookupCache instanceof Map) {
-            const cached = this.fontLookupCache.get(lower);
-            if (cached) {
-                this.fontLookupCache.delete(lower);
-                this.fontLookupCache.set(lower, cached);
-                return cached;
-            }
-        } else {
-            this.fontLookupCache = new Map();
+        const cached = this.fontLookupCache.get(lower);
+        if (cached) {
+            this.fontLookupCache.delete(lower);
+            this.fontLookupCache.set(lower, cached);
+            return cached;
         }
         const fonts = this.runtime.fontManager.getFonts();
         let found = null;
@@ -859,10 +855,8 @@ const MovieAssetManagerMediaMethods = {
     destroyTargetState (target) {
         const state = this.targetStates.get(target.id);
         if (!state) return;
-        if (this.objectVideoAudio instanceof Map) {
-            for (const [key, playback] of this.objectVideoAudio) {
-                if (playback.targetId === target.id) this.stopObjectVideoAudioEntry(key, playback);
-            }
+        for (const [key, playback] of this.objectVideoAudio) {
+            if (playback.targetId === target.id) this.stopObjectVideoAudioEntry(key, playback);
         }
         state.renderVersion++;
         state.requestedMode = 'costume';

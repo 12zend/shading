@@ -224,6 +224,7 @@
 }
 
 .icon-button:disabled,
+.play-button:disabled,
 .timeline-track.is-disabled {
     cursor: default;
     opacity: 0.5;

@@ -82,7 +82,6 @@ const getVectorRaster = (texture, width, height) => {
 
 const MovieAssetManagerObjectMethods = {
     getCachedObjectImagePlane (key, bitmap, width, height, rotationCenter) {
-        if (!(this.objectImagePlanes instanceof Map)) this.objectImagePlanes = new Map();
         const cached = this.objectImagePlanes.get(key);
         if (cached) {
             // Map insertion order is the LRU order. Reusing the plane also reuses its GPU texture and geometry.
@@ -241,7 +240,7 @@ const MovieAssetManagerObjectMethods = {
             return null;
         }
         const cacheKey = `shape:${getShapeBitmapCacheKey(configuration)}`;
-        let sourceObject = this.objectImagePlanes instanceof Map ? this.objectImagePlanes.get(cacheKey) : null;
+        let sourceObject = this.objectImagePlanes.get(cacheKey);
         if (!sourceObject) {
             const bitmap = configuration.shape === 'line' ?
                 createLineBitmap(configuration) : createShapeBitmap(configuration);
@@ -355,22 +354,20 @@ const MovieAssetManagerObjectMethods = {
             planeCacheKey = `text:${canvasKey}`;
             // Reuse the cached plane without allocating a canvas when the same text was drawn before.
             // getCachedObjectImagePlane would create the canvas-backed plane on miss, so check first.
-            if (this.objectImagePlanes instanceof Map) {
-                const hitPlane = this.objectImagePlanes.get(planeCacheKey);
-                if (hitPlane) {
-                    this.objectImagePlanes.delete(planeCacheKey);
-                    this.objectImagePlanes.set(planeCacheKey, hitPlane);
-                    return {
-                        item: {
-                            animationName: '',
-                            frame: 1,
-                            sourceObject: hitPlane,
-                            transform: this.getObjectSceneTransform(target, configuration, true)
-                        },
-                        resource: hitPlane,
-                        ownsResource: false
-                    };
-                }
+            const hitPlane = this.objectImagePlanes.get(planeCacheKey);
+            if (hitPlane) {
+                this.objectImagePlanes.delete(planeCacheKey);
+                this.objectImagePlanes.set(planeCacheKey, hitPlane);
+                return {
+                    item: {
+                        animationName: '',
+                        frame: 1,
+                        sourceObject: hitPlane,
+                        transform: this.getObjectSceneTransform(target, configuration, true)
+                    },
+                    resource: hitPlane,
+                    ownsResource: false
+                };
             }
             bitmap = MovieSourceRenderer.forRenderer(this.runtime.renderer).text.createTextCanvas(
                 font, text, canvasKey, italic, color
@@ -451,7 +448,7 @@ const MovieAssetManagerObjectMethods = {
         const scale = configuration.scale || {};
         const state = this.getTargetState(target);
         state.projectionKey = null;
-        this.projectionBatchDepth = (this.projectionBatchDepth || 0) + 1;
+        this.projectionBatchDepth = this.projectionBatchDepth + 1;
         try {
             this.setTargetPosition(target, position.x, position.y, position.z);
             this.setTargetRotation(target, rotation.x, rotation.y, rotation.z);
@@ -651,8 +648,7 @@ const MovieAssetManagerObjectMethods = {
         let ready = Promise.resolve();
         if (entry.element.readyState < 1) ready = once(entry.element, 'loadedmetadata');
         const startPromise = ready.then(() => {
-            if (!(this.objectVideoAudio instanceof Map) || this.objectVideoAudio.get(key) !== entry ||
-                entry.version !== version) return;
+            if (this.objectVideoAudio.get(key) !== entry || entry.version !== version) return;
             this.setObjectVideoAudioProperties(entry.element, playback);
             const duration = Number(entry.element.duration);
             const requestedTime = entry.video ?
@@ -678,13 +674,9 @@ const MovieAssetManagerObjectMethods = {
     syncObjectVideoAudio (target, video, configuration, playback, currentTime) {
         if (configuration && configuration.suppressAudio) return;
         const key = this.getObjectVideoPlaybackKey(target, configuration);
-        if (!(this.objectVideoAudioSeen instanceof Set)) this.objectVideoAudioSeen = new Set();
         this.objectVideoAudioSeen.add(key);
         if (this.timeline && this.timeline.recording) {
-            this.stopObjectVideoAudioEntry(
-                key,
-                this.objectVideoAudio instanceof Map ? this.objectVideoAudio.get(key) : null
-            );
+            this.stopObjectVideoAudioEntry(key, this.objectVideoAudio.get(key));
             this.recordObjectVideoAudio(target, video, configuration, playback, currentTime);
             return;
         }
@@ -692,7 +684,6 @@ const MovieAssetManagerObjectMethods = {
             this.stopObjectVideoAudio(target, configuration);
             return;
         }
-        if (!(this.objectVideoAudio instanceof Map)) this.objectVideoAudio = new Map();
         let entry = this.objectVideoAudio.get(key);
         if (entry && entry.assetId !== video.assetId) {
             this.stopObjectVideoAudioEntry(key, entry);

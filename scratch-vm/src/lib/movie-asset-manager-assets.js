@@ -109,7 +109,7 @@ const MovieAssetManagerAssetMethods = {
     },
 
     handleFontsChanged () {
-        if (this.fontLookupCache instanceof Map) this.fontLookupCache.clear();
+        this.fontLookupCache.clear();
         this.syncFontFaces();
         this.emit('fontsChanged');
     },
@@ -120,7 +120,6 @@ const MovieAssetManagerAssetMethods = {
             this.runtime.getTargetById(targetOrId) : targetOrId;
         const original = getOriginalTarget(target);
         const targetId = original && original.id ? original.id : targetOrId;
-        if (!(this.costumeGroups instanceof Map)) return [];
         return (this.costumeGroups.get(targetId) || []).map(group => normalizeCostumeGroup(group));
     },
 
@@ -197,7 +196,6 @@ const MovieAssetManagerAssetMethods = {
             .map(String)));
         if (costumeAssetIds.length < 2) return null;
 
-        if (!(this.costumeGroups instanceof Map)) this.costumeGroups = new Map();
         const targetId = original.id;
         const groups = this.getCostumeGroups(original);
         const group = {
@@ -221,7 +219,6 @@ const MovieAssetManagerAssetMethods = {
         const groups = this.getCostumeGroups(targetId).slice();
         const [removed] = groups.splice(index, 1);
         if (!removed) return false;
-        if (!(this.costumeGroups instanceof Map)) this.costumeGroups = new Map();
         this.costumeGroups.set(targetId, groups);
         this.changedCostumeGroups(targetId);
         return true;
@@ -238,7 +235,6 @@ const MovieAssetManagerAssetMethods = {
         const usedNames = groups.filter((item, itemIndex) => itemIndex !== index).map(item => item.name);
         const name = unusedName(String(requestedName || '').trim() || 'Costume group', usedNames);
         groups[index] = {...groups[index], name};
-        if (!(this.costumeGroups instanceof Map)) this.costumeGroups = new Map();
         this.costumeGroups.set(targetId, groups);
         this.changedCostumeGroups(targetId);
         return name;
@@ -260,7 +256,6 @@ const MovieAssetManagerAssetMethods = {
             group.name === groups[index].name &&
             group.costumeAssetIds.length === groups[index].costumeAssetIds.length
         ))) return;
-        if (!(this.costumeGroups instanceof Map)) this.costumeGroups = new Map();
         this.costumeGroups.set(targetId, nextGroups);
         this.changedCostumeGroups(targetId);
     },

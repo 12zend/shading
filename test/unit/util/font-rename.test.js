@@ -1,5 +1,6 @@
 import FontManager from '../../../scratch-vm/src/engine/tw-font-manager';
 import {MovieAssetManager} from '../../../scratch-vm/src/lib/movie-asset-manager';
+import createManagerState from '../../../scratch-vm/src/lib/movie-asset-manager-state';
 
 const makeAsset = () => ({
     assetId: 'font',
@@ -105,7 +106,7 @@ describe('MovieAssetManager.renameFont', () => {
             isOriginal: true,
             blocks: {_blocks: blocks, resetCache: jest.fn()}
         };
-        const manager = Object.create(MovieAssetManager.prototype);
+        const manager = Object.assign(Object.create(MovieAssetManager.prototype), createManagerState());
         manager.runtime = {
             emitProjectChanged: jest.fn(),
             fontManager,

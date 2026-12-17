@@ -623,14 +623,16 @@ Scene の固定ライトは持たない。`lights === null` のときは Objects
 | `scratch-vm/src/lib/object-blocks.js` | Objects の登録、primitive、入力、互換 opcode |
 | `src/lib/object-blocks-ui.js` | Objects の資産選択・モデル・ビデオ UI |
 | `scratch-vm/src/lib/movie-asset-manager.js` | MovieAssetManager の状態と初期化 |
+| `scratch-vm/src/lib/movie-asset-manager-state.js` | MovieAssetManager が持つ状態の一覧と初期値 |
 | `scratch-vm/src/lib/movie-asset-manager-primitives.js` | Movie primitive と VM scheduling 契約 |
 | `scratch-vm/src/lib/movie-asset-manager-frame-graph.js` | frame graph、camera snapshot、Movie transaction |
 | `scratch-vm/src/lib/movie-asset-manager-timeline.js` | timeline state、再生、書き出し frame lifecycle |
 | `scratch-vm/src/lib/movie-asset-manager-media.js` | ビデオ、フォント、コスチューム、テキスト |
 | `scratch-vm/src/lib/movie-asset-manager-assets.js` | モデル、モーション、資産 cache |
 | `scratch-vm/src/lib/movie-asset-manager-object.js` | Objects の描画と scene capture |
-| `scratch-vm/src/lib/movie-asset-manager-render-export.js` | MP4、WebM、PNG、WAV のエンコード |
-| `scratch-vm/src/lib/movie-asset-manager-sound-export.js` | timeline 音声イベントと export orchestration |
+| `scratch-vm/src/lib/movie-asset-manager-render-export.js` | 書き出しの進行、frame の取り込み、音声の decode、MP4、WebM、PNG、WAV のエンコード |
+| `scratch-vm/src/lib/movie-asset-manager-sound.js` | 音声ブロック、プレビューの音声再生、書き出し用の音声イベントの記録 |
+| `scratch-vm/src/lib/movie-audio-mix.js` | 書き出す音声 clip の時刻合わせ、結合、ミックス |
 | `scratch-vm/src/lib/project-format.js` | `.shade`、`mb3` marker、Movie feature 検出 |
 | `scratch-vm/src/lib/pen-fx/core.js` | PenFX runtime と合成 transaction |
 | `scratch-vm/src/lib/pen-fx/custom-shaders.js` | shader package の検証・登録・保存（Custom Shader がメイン） |

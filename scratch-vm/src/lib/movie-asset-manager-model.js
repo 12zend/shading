@@ -173,7 +173,6 @@ const MovieAssetManagerModelMethods = {
     },
 
     getBuildingPrimitive (type, args, material, materialName) {
-        if (!(this.buildingPrimitiveCache instanceof Map)) this.buildingPrimitiveCache = new Map();
         const key = JSON.stringify([
             materialName,
             type,

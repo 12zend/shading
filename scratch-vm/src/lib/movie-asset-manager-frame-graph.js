@@ -239,7 +239,7 @@ const MovieAssetManagerFrameGraphMethods = {
 
     discardFrameGraph () {
         if (this.frameGraphRenderer) this.frameGraphRenderer.discardFrame();
-        if (Array.isArray(this.frameGraphCollectionParents)) this.frameGraphCollectionParents.length = 0;
+        this.frameGraphCollectionParents.length = 0;
         this.cancelPendingObjectDraws();
         if (typeof this.invalidateDepthResources === 'function') this.invalidateDepthResources();
         this.frameGraphRenderPromise = null;
@@ -364,10 +364,8 @@ const MovieAssetManagerFrameGraphMethods = {
             message: 'Objects scene contains an offscreen or non-3D pass; shared depth is unavailable.',
             sceneNodeId: scene && scene.id
         });
-        if (!Array.isArray(this.lastFrameGraphWarnings)) this.lastFrameGraphWarnings = [];
         this.lastFrameGraphWarnings.push(warning);
         if (typeof this.emit === 'function') this.emit('frameGraphWarning', warning);
-        if (!(this.frameGraphWarningKeys instanceof Set)) this.frameGraphWarningKeys = new Set();
         const warningKey = [warning.code, warning.barrierType, barrier && barrier.operation].join(':');
         if (!this.frameGraphWarningKeys.has(warningKey)) {
             this.frameGraphWarningKeys.add(warningKey);
@@ -740,7 +738,6 @@ const MovieAssetManagerFrameGraphMethods = {
     },
 
     cancelPendingObjectDraws () {
-        if (!(this.targetStates instanceof Map)) return;
         for (const state of this.targetStates.values()) {
             state.objectDrawVersion++;
             state.objectDrawQueue.length = 0;

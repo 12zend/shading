@@ -21,7 +21,8 @@ import MovieAssetManagerObject from './movie-asset-manager-object';
 import MovieAssetManagerPrimitives from './movie-asset-manager-primitives';
 import MovieAssetManagerRenderExport from './movie-asset-manager-render-export';
 import MovieAssetManagerSerialization from './movie-asset-manager-serialization';
-import MovieAssetManagerSoundExport from './movie-asset-manager-sound-export';
+import MovieAssetManagerSound from './movie-asset-manager-sound';
+import createManagerState from './movie-asset-manager-state';
 import MovieAssetManagerTimeline from './movie-asset-manager-timeline';
 import MovieAssetManagerTransform from './movie-asset-manager-transform';
 
@@ -30,46 +31,7 @@ class MovieAssetManager extends EventEmitter {
         super();
         this.vm = vm;
         this.runtime = vm.runtime;
-        this.videos = new Map();
-        this.costumeGroups = new Map();
-        this.models = new Map();
-        this.targetStates = new Map();
-        this.fontFaces = new Map();
-        this.modelObjects = new Map();
-        this.objectImagePlanes = new Map();
-        this.buildingPrimitiveCache = new Map();
-        this.buildingMaterials = new Map();
-        this.buildingTextures = new Map();
-        this.blockingVideoRenders = new Set();
-        this.renderingFrames = [];
-        this.renderingFrameNumbers = [];
-        this.renderingFrameErrors = [];
-        this.renderingFrameCache = new Map();
-        this.renderingSoundEventCache = new Map();
-        this.renderCacheGeneration = 0;
-        this.renderingSoundEvents = [];
-        this.playedTimelineSoundBlocks = new Set();
-        this.timelineSoundSources = new Set();
-        this.timelineSoundPlaybacks = new Map();
-        this.timelineSoundPlaybacksSeen = new Set();
-        this.objectVideoAudio = new Map();
-        this.objectVideoAudioSeen = new Set();
-        this.previewRendererSize = null;
-        this.flatDepthVersion = 0;
-        this.depthResourceGeneration = 0;
-        this.frameGraphCollectionParents = [];
-        this.frameGraphRenderPromise = null;
-        this.lastFrameGraphWarnings = [];
-        this.frameGraphWarningKeys = new Set();
-        this.cameraVersion = 0;
-        this.frameGraphCameraSnapshot = null;
-        this.frameGraphCameraSnapshotVersion = -1;
-        this.projectionBatchDepth = 0;
-        this.frameTransactionActive = false;
-        this.frameTransactionsInstalled = false;
-        this.defaultStageBackgroundColor = null;
-        // null selects the backwards-compatible studio lights; an array is the user-authored light scene.
-        this.lights = null;
+        Object.assign(this, createManagerState());
         const [stageWidth, stageHeight] = this.getStageSize();
         this.timeline = {
             currentTime: 0,
@@ -147,6 +109,7 @@ class MovieAssetManager extends EventEmitter {
 
 const installMethods = methods => {
     Object.getOwnPropertyNames(methods).forEach(name => {
+        if (name in MovieAssetManager.prototype) throw new Error(`MovieAssetManager already has a method ${name}.`);
         const descriptor = Object.getOwnPropertyDescriptor(methods, name);
         descriptor.enumerable = false;
         Object.defineProperty(MovieAssetManager.prototype, name, descriptor);
@@ -157,7 +120,7 @@ const installMethods = methods => {
     MovieAssetManagerFrameGraph,
     MovieAssetManagerPrimitives,
     MovieAssetManagerTimeline,
-    MovieAssetManagerSoundExport,
+    MovieAssetManagerSound,
     MovieAssetManagerRenderExport,
     MovieAssetManagerAssets,
     MovieAssetManagerModel,
