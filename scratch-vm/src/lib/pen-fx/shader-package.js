@@ -2,7 +2,7 @@ import JSZip from '@turbowarp/jszip';
 import {programSources as coreProgramSources} from 'scratch-render/src/pen-fx/shaders';
 import {getRegisteredProgramNames} from 'scratch-render/src/pen-fx/engine';
 import {boolean} from './helpers';
-import {inferShaderInputs} from './shader-uniforms';
+import {inferShaderInputs} from 'scratch-render/src/pen-fx/shader-uniforms';
 
 // The shader package format: validation of package descriptors and reading of shader zips. custom-shaders.js binds
 // valid packages to blocks. Nothing here touches the VM or the renderer.

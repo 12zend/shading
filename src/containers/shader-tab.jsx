@@ -10,7 +10,7 @@ import blankShaderIcon from '../components/asset-panel/icon--add-blank-costume.s
 import fileUploadIcon from '../components/action-menu/icon--file-upload.svg';
 import shaderIcon from '../components/shader-editor/icon--shader.svg';
 import downloadBlob from '../../scratch-vm/src/lib/download-blob';
-import {inferShaderInputs} from '../../scratch-vm/src/lib/pen-fx/shader-uniforms';
+import {inferShaderInputs} from 'scratch-render/src/pen-fx/shader-uniforms';
 
 import styles from '../components/shader-editor/shader-editor.css';
 

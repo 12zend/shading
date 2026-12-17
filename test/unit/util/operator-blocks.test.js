@@ -182,7 +182,7 @@ describe('new operator blocks in the editor', () => {
     test('are registered as primitives, shown in the toolbox and mark Shading projects', () => {
         const opcodes = ['operator_le', 'operator_ge', 'operator_letters_of', 'operator_power'];
         const primitives = operators.getPrimitives();
-        const toolbox = makeToolboxXML(false);
+        const toolbox = makeToolboxXML();
         for (const opcode of opcodes) {
             expect(typeof primitives[opcode]).toBe('function');
             expect(toolbox).toContain(`<block type="${opcode}">`);

@@ -3,9 +3,9 @@ import ArgumentType from '../../extension-support/argument-type';
 import BlockType from '../../extension-support/block-type';
 
 import {boolean, color, number} from './helpers';
-import {BLEND_MODES} from './constants';
+import {BLEND_MODES} from 'scratch-render/src/pen-fx/constants';
 import {markMovieProject} from '../project-format';
-import {inferShaderInputs} from './shader-uniforms';
+import {inferShaderInputs} from 'scratch-render/src/pen-fx/shader-uniforms';
 import {resolveLocale} from '../movie-block-l10n';
 import {getEvaluationTime} from '../object-animation';
 import {

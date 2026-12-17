@@ -577,31 +577,27 @@ class Blocks extends React.Component {
         // Code inside intentionally ignores several error situations (no stage, etc.)
         // Because they would get caught by this try/catch
         try {
-            let {editingTarget: target, runtime} = this.props.vm;
-            const stage = runtime.getTargetForStage();
-            if (!target) target = stage; // If no editingTarget, use the stage
+            const {editingTarget, runtime} = this.props.vm;
+            const target = editingTarget || runtime.getTargetForStage();
 
-            const stageCostumes = stage.getCostumes();
-            const targetCostumes = target.getCostumes();
-            const targetSounds = target.getSounds();
+            const costumes = target.getCostumes();
             const plugins = this.props.vm.shadingPlugins;
-            const dynamicBlocksXML = injectExtensionCategoryTheme(
-                this.props.vm.runtime.getBlocksXML(target),
+            const categories = injectExtensionCategoryTheme(
+                runtime.getBlocksXML(target),
                 this.props.theme
             ).map(category => (plugins ? Object.assign({}, category, {
                 xml: plugins.filterToolboxXML(category.id, category.xml)
             }) : category));
-            return makeToolboxXML(false, target.isStage, target.id, dynamicBlocksXML,
-                targetCostumes[targetCostumes.length - 1].name,
-                stageCostumes[stageCostumes.length - 1].name,
-                targetSounds.length > 0 ? targetSounds[targetSounds.length - 1].name : '',
-                this.props.theme.getBlockColors(),
-                this.props.locale,
-                plugins ? {
-                    pluginBlocksXML: plugins.getObjectsToolboxXML(),
-                    filterXML: xml => plugins.filterToolboxXML('objects', xml)
-                } : {}
-            );
+            return makeToolboxXML({
+                categories,
+                colors: this.props.theme.getBlockColors(),
+                costumeName: costumes[costumes.length - 1].name,
+                locale: this.props.locale,
+                ...(plugins ? {
+                    filterObjectsXML: xml => plugins.filterToolboxXML('objects', xml),
+                    pluginBlocksXML: plugins.getObjectsToolboxXML()
+                } : {})
+            });
         } catch {
             return null;
         }

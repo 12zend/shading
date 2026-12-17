@@ -560,74 +560,49 @@ const MovieAssetManagerMediaMethods = {
         return Math.min(1, maxWidth / sourceWidth, maxHeight / sourceHeight);
     },
 
-    async createVideoBitmap (element) {
+    /**
+     * Copy a frame, scaled down when it has more pixels than the sprite can show.
+     * @param {HTMLVideoElement|ImageBitmap} element The frame.
+     * @returns {?{bitmap: ImageBitmap, bitmapResolution: number}} Null in browsers that cannot do this.
+     */
+    async copyVideoFrame (element) {
         const factory = typeof window === 'object' && window.createImageBitmap;
-        if (typeof factory !== 'function') {
-            return {
-                bitmap: element,
-                bitmapResolution: BITMAP_RESOLUTION
-            };
-        }
         const sourceWidth = Number(element && (element.videoWidth || element.width));
         const sourceHeight = Number(element && (element.videoHeight || element.height));
+        if (typeof factory !== 'function' || !(sourceWidth > 0) || !(sourceHeight > 0)) return null;
         const scale = this.getVideoBitmapScale(element);
-        if (!(sourceWidth > 0) || !(sourceHeight > 0) || scale >= 1) {
-            return {
-                bitmap: element,
-                bitmapResolution: BITMAP_RESOLUTION
-            };
-        }
         try {
-            const bitmap = await factory(element, {
+            const bitmap = scale < 1 ? await factory(element, {
                 resizeHeight: Math.max(1, Math.round(sourceHeight * scale)),
                 resizeQuality: 'medium',
                 resizeWidth: Math.max(1, Math.round(sourceWidth * scale))
-            });
-            return {
-                bitmap,
-                bitmapResolution: BITMAP_RESOLUTION * (bitmap.width / sourceWidth)
-            };
+            }) : await factory(element);
+            return {bitmap, bitmapResolution: BITMAP_RESOLUTION * (bitmap.width / sourceWidth)};
         } catch (error) {
             // Some browsers expose createImageBitmap but cannot resize a video frame.
-            return {
-                bitmap: element,
-                bitmapResolution: BITMAP_RESOLUTION
-            };
+            return null;
         }
+    },
+
+    // A frame to upload right away: the video element itself unless it has to be scaled down.
+    async createVideoBitmap (element) {
+        const scaled = this.getVideoBitmapScale(element) < 1 ? await this.copyVideoFrame(element) : null;
+        return scaled || {bitmap: element, bitmapResolution: BITMAP_RESOLUTION};
     },
 
     closeVideoBitmap (bitmap) {
         if (bitmap && typeof bitmap.close === 'function') bitmap.close();
     },
 
+    // A frame that stays the same while the video element goes on to another one.
     async snapshotVideoFrame (element) {
-        const sourceWidth = Number(element && (element.videoWidth || element.width));
-        const sourceHeight = Number(element && (element.videoHeight || element.height));
-        if (!(sourceWidth > 0) || !(sourceHeight > 0)) {
-            return {
-                bitmap: element,
-                bitmapResolution: BITMAP_RESOLUTION
-            };
-        }
-        const factory = typeof window === 'object' && window.createImageBitmap;
-        if (typeof factory === 'function') {
-            const scale = this.getVideoBitmapScale(element);
-            try {
-                const bitmap = scale < 1 ? await factory(element, {
-                    resizeHeight: Math.max(1, Math.round(sourceHeight * scale)),
-                    resizeQuality: 'medium',
-                    resizeWidth: Math.max(1, Math.round(sourceWidth * scale))
-                }) : await factory(element);
-                return {
-                    bitmap,
-                    bitmapResolution: BITMAP_RESOLUTION * (bitmap.width / Math.max(1, sourceWidth))
-                };
-            } catch (error) {
-                // Fall back to a canvas snapshot for older video implementations.
-            }
-        }
+        const copy = await this.copyVideoFrame(element);
+        if (copy) return copy;
+        const hasPixels = Number(element && (element.videoWidth || element.width)) > 0 &&
+            Number(element.videoHeight || element.height) > 0;
         return {
-            bitmap: MovieSourceRenderer.forRenderer(this.runtime.renderer).copyBitmapToCanvas(element),
+            bitmap: hasPixels ?
+                MovieSourceRenderer.forRenderer(this.runtime.renderer).copyBitmapToCanvas(element) : element,
             bitmapResolution: BITMAP_RESOLUTION
         };
     },

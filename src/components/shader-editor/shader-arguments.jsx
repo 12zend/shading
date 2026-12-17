@@ -8,7 +8,7 @@ import {
     COLOR_UNIFORM_TYPES,
     MENU_UNIFORM_TYPES,
     setUniformInputType
-} from '../../../scratch-vm/src/lib/pen-fx/shader-uniforms';
+} from 'scratch-render/src/pen-fx/shader-uniforms';
 
 import styles from './shader-editor.css';
 

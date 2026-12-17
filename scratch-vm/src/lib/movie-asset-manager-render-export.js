@@ -345,7 +345,7 @@ const MovieAssetManagerRenderExportMethods = {
         return RENDERING_FORMATS.includes(format) ? format : 'mp4';
     },
 
-    async encodeRenderingFrames (frames, framerate, audio, format = 'mp4', options = {}) {
+    async encodeRenderingFrames (frames, framerate, audio, format = 'mp4') {
         if (!Array.isArray(frames) || frames.length === 0) {
             throw new Error('Add at least one rendering frame before exporting.');
         }
@@ -382,17 +382,6 @@ const MovieAssetManagerRenderExportMethods = {
             } = mediabunny;
 
             const duration = frames.length / framerate;
-            const {signal, onProgress} = options;
-            const throwIfAborted = () => {
-                if (signal && signal.aborted) {
-                    const error = typeof DOMException === 'function' ?
-                        new DOMException('Aborted', 'AbortError') : new Error('Aborted');
-                    error.name = 'AbortError';
-                    throw error;
-                }
-            };
-            throwIfAborted();
-
             const outputFormat = format === 'webm' ? new WebMOutputFormat() : new Mp4OutputFormat();
             const output = new Output({
                 format: outputFormat,
@@ -447,7 +436,6 @@ const MovieAssetManagerRenderExportMethods = {
                 if (!audioSource) return;
                 const end = Math.min(totalAudioFrames, Math.round(time * audioSampleRate));
                 while (audioFramesWritten < end) {
-                    throwIfAborted();
                     const count = Math.min(audioSampleRate, end - audioFramesWritten);
                     const buffer = createMixedAudioBuffer(
                         audioContextForMix, audio.clips, count / audioSampleRate,
@@ -462,13 +450,11 @@ const MovieAssetManagerRenderExportMethods = {
             let videoSourceClosed = false;
             try {
                 await output.start();
-                throwIfAborted();
 
                 // Deterministic frame writing: each frame gets an explicit timestamp and duration.
                 // This guarantees every captured frame is stored exactly once with uniform spacing,
                 // unlike MediaRecorder's wall-clock sampling which can skip or duplicate frames.
                 for (let index = 0; index < frames.length; index++) {
-                    throwIfAborted();
                     const frame = frames[index];
                     captureContext.clearRect(0, 0, width, height);
                     // Draw the already-captured frame onto the capture surface.
@@ -480,24 +466,10 @@ const MovieAssetManagerRenderExportMethods = {
                     if ((index + 1) / framerate >= (audioFramesWritten / audioSampleRate) + 1) {
                         await addAudioUntil(Math.floor((index + 1) / framerate));
                     }
-                    if (typeof onProgress === 'function') {
-                        try {
-                            onProgress({
-                                currentTime: Math.min(index / framerate, duration),
-                                duration,
-                                frame: index + 1,
-                                progress: (index + 1) / frames.length,
-                                totalFrames: frames.length
-                            });
-                        } catch (error) {
-                            // Progress callbacks must not break an export.
-                        }
-                    }
                     // Periodically yield so the export settings dialog can repaint during long exports.
                     if (index % 30 === 29) {
                         // eslint-disable-next-line no-await-in-loop
                         await new Promise(resolve => setTimeout(resolve, 0));
-                        throwIfAborted();
                     }
                 }
 
@@ -507,7 +479,6 @@ const MovieAssetManagerRenderExportMethods = {
                 if (audioSource) audioSource.close();
                 await output.finalize();
                 outputFinalized = true;
-                throwIfAborted();
 
                 const buffer = output.target.buffer;
                 if (!buffer || !buffer.byteLength) throw new Error('Rendering produced no video data');
@@ -537,7 +508,7 @@ const MovieAssetManagerRenderExportMethods = {
         return result;
     },
 
-    async exportRenderingVideo (target, requestedSound, requestedFramerate, requestedFormat = 'mp4', options = {}) {
+    async exportRenderingVideo (target, requestedSound, requestedFramerate, requestedFormat = 'mp4') {
         const frames = this.renderingFrames.slice();
         if (frames.length === 0) {
             throw new Error('Add at least one rendering frame before exporting.');
@@ -549,7 +520,7 @@ const MovieAssetManagerRenderExportMethods = {
             const audio = await this.decodeRenderingAudio(target, requestedSound, framerate);
             let blob;
             try {
-                blob = await this.encodeRenderingFrames(frames, framerate, audio, format, options);
+                blob = await this.encodeRenderingFrames(frames, framerate, audio, format);
             } finally {
                 this.closeOwnedAudioContext(audio);
             }

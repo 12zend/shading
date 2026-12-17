@@ -1,4 +1,4 @@
-import createPenFXEngine from '../../../scratch-vm/src/lib/pen-fx/engine';
+import createPenFXEngine from 'scratch-render/src/pen-fx/engine';
 
 const makeEngine = () => {
     const gl = {

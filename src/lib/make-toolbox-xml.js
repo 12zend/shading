@@ -13,9 +13,9 @@ const translate = (id, english) => {
     return english;
 };
 
-/* eslint-disable no-unused-vars */
-const motion = function (isInitialSetup, isStage, targetId, colors, locale) {
-    // Note: the category's secondaryColour matches up with the blocks' tertiary color, both used for border color.
+// Each function returns the XML of one category. A category's secondaryColour matches the blocks' tertiary color,
+// both used for border color.
+const motion = function (colors, locale) {
     return `
     <category name="${localize(locale, 'Camera', 'カメラ')}" id="motion"
         colour="${colors.primary}" secondaryColour="${colors.tertiary}">
@@ -94,280 +94,7 @@ const xmlEscape = function (unsafe) {
     });
 };
 
-const looks = function (isInitialSetup, isStage, targetId, costumeName, backdropName, colors) {
-    const hello = translate('LOOKS_HELLO', 'Hello!');
-    // Note: the category's secondaryColour matches up with the blocks' tertiary color, both used for border color.
-    return `
-    <category name="%{BKY_CATEGORY_LOOKS}" id="looks" colour="${colors.primary}" secondaryColour="${colors.tertiary}">
-        ${isStage ? `
-            <block type="looks_switchbackdropto">
-                <value name="BACKDROP">
-                    <shadow type="looks_backdrops">
-                        <field name="BACKDROP">${backdropName}</field>
-                    </shadow>
-                </value>
-            </block>
-            <block type="looks_switchbackdroptoandwait">
-                <value name="BACKDROP">
-                    <shadow type="looks_backdrops">
-                        <field name="BACKDROP">${backdropName}</field>
-                    </shadow>
-                </value>
-            </block>
-            <block type="looks_nextbackdrop"/>
-        ` : `
-            <block id="${targetId}_switchcostumeto" type="looks_switchcostumeto">
-                <value name="COSTUME">
-                    <shadow type="looks_costume">
-                        <field name="COSTUME">${costumeName}</field>
-                    </shadow>
-                </value>
-            </block>
-            <block type="looks_nextcostume"/>
-            <block type="looks_switchbackdropto">
-                <value name="BACKDROP">
-                    <shadow type="looks_backdrops">
-                        <field name="BACKDROP">${backdropName}</field>
-                    </shadow>
-                </value>
-            </block>
-            ${blockSeparator}
-            <block type="looks_changesizeby">
-                <value name="CHANGE">
-                    <shadow type="math_number">
-                        <field name="NUM">10</field>
-                    </shadow>
-                </value>
-            </block>
-            <block type="looks_setsizeto">
-                <value name="SIZE">
-                    <shadow type="math_number">
-                        <field name="NUM">100</field>
-                    </shadow>
-                </value>
-            </block>
-            <block type="looks_setwidthto">
-                <value name="WIDTH">
-                    <shadow type="math_number">
-                        <field name="NUM">100</field>
-                    </shadow>
-                </value>
-            </block>
-            <block type="looks_setheightto">
-                <value name="HEIGHT">
-                    <shadow type="math_number">
-                        <field name="NUM">100</field>
-                    </shadow>
-                </value>
-            </block>
-        `}
-        ${blockSeparator}
-        <block type="looks_clearscene"/>
-        <block type="looks_clearmaterial"/>
-        <block type="looks_addmaterial">
-            <value name="MATERIAL"><shadow type="text"><field name="TEXT">material</field></shadow></value>
-        </block>
-        <block type="looks_setalbedofromcolor">
-            <value name="MATERIAL"><shadow type="text"><field name="TEXT">material</field></shadow></value>
-            <value name="COLOR"><shadow type="colour_picker"><field name="COLOUR">#ff00ff</field></shadow></value>
-        </block>
-        <block type="looks_setalbedofromtexture">
-            <value name="MATERIAL"><shadow type="text"><field name="TEXT">material</field></shadow></value>
-            <value name="TEXTURE"><shadow type="looks_costume"></shadow></value>
-        </block>
-        <block type="looks_setemissionfromcolor">
-            <value name="MATERIAL"><shadow type="text"><field name="TEXT">material</field></shadow></value>
-            <value name="COLOR"><shadow type="colour_picker"><field name="COLOUR">#000000</field></shadow></value>
-        </block>
-        <block type="looks_setemissionfromtexture">
-            <value name="MATERIAL"><shadow type="text"><field name="TEXT">material</field></shadow></value>
-            <value name="TEXTURE"><shadow type="looks_costume"></shadow></value>
-        </block>
-        <block type="looks_setdisplacementmap">
-            <value name="MATERIAL"><shadow type="text"><field name="TEXT">material</field></shadow></value>
-            <value name="TEXTURE"><shadow type="looks_costume"></shadow></value>
-        </block>
-        <block type="looks_setnormalmap">
-            <value name="MATERIAL"><shadow type="text"><field name="TEXT">material</field></shadow></value>
-            <value name="TEXTURE"><shadow type="looks_costume"></shadow></value>
-        </block>
-        <block type="looks_setroughmap">
-            <value name="MATERIAL"><shadow type="text"><field name="TEXT">material</field></shadow></value>
-            <value name="TEXTURE"><shadow type="looks_costume"></shadow></value>
-        </block>
-        ${blockSeparator}
-        <block id="${targetId}_rendermodel" type="looks_rendermodel">
-            <value name="MODEL">
-                <shadow type="looks_model"></shadow>
-            </value>
-        </block>
-        <block type="looks_renderwall">
-            <value name="X1"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
-            <value name="Y1"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
-            <value name="Z1"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
-            <value name="X2"><shadow type="math_number"><field name="NUM">100</field></shadow></value>
-            <value name="Y2"><shadow type="math_number"><field name="NUM">100</field></shadow></value>
-            <value name="Z2"><shadow type="math_number"><field name="NUM">100</field></shadow></value>
-            <value name="U1"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
-            <value name="V1"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
-            <value name="U2"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
-            <value name="V2"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
-            <value name="MATERIAL"><shadow type="text"><field name="TEXT">material</field></shadow></value>
-        </block>
-        <block type="looks_renderfloor">
-            <value name="X1"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
-            <value name="Y1"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
-            <value name="Z1"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
-            <value name="X2"><shadow type="math_number"><field name="NUM">100</field></shadow></value>
-            <value name="Y2"><shadow type="math_number"><field name="NUM">50</field></shadow></value>
-            <value name="Z2"><shadow type="math_number"><field name="NUM">100</field></shadow></value>
-            <value name="U1"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
-            <value name="V1"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
-            <value name="U2"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
-            <value name="V2"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
-            <value name="MATERIAL"><shadow type="text"><field name="TEXT">material</field></shadow></value>
-        </block>
-        <block type="looks_renderbox">
-            <value name="X1"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
-            <value name="Y1"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
-            <value name="Z1"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
-            <value name="X2"><shadow type="math_number"><field name="NUM">100</field></shadow></value>
-            <value name="Y2"><shadow type="math_number"><field name="NUM">100</field></shadow></value>
-            <value name="Z2"><shadow type="math_number"><field name="NUM">100</field></shadow></value>
-            <value name="U1"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
-            <value name="V1"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
-            <value name="U2"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
-            <value name="V2"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
-            <value name="MATERIAL"><shadow type="text"><field name="TEXT">material</field></shadow></value>
-        </block>
-        <block type="looks_setmodelframeto">
-            <value name="FRAME">
-                <shadow type="math_number">
-                    <field name="NUM">1</field>
-                </shadow>
-            </value>
-        </block>
-        ${blockSeparator}
-        <block id="${targetId}_rendervideo" type="looks_rendervideo">
-            <value name="VIDEO">
-                <shadow type="looks_video"></shadow>
-            </value>
-            <value name="FRAME">
-                <shadow type="math_number">
-                    <field name="NUM">1</field>
-                </shadow>
-            </value>
-        </block>
-        <block type="looks_settextfont">
-            <value name="FONT">
-                <shadow type="looks_font"></shadow>
-            </value>
-            <value name="TEXT">
-                <shadow type="text">
-                    <field name="TEXT">${hello}</field>
-                </shadow>
-            </value>
-        </block>
-        ${blockSeparator}
-        <block type="looks_changeeffectby">
-            <value name="CHANGE">
-                <shadow type="math_number">
-                    <field name="NUM">25</field>
-                </shadow>
-            </value>
-        </block>
-        <block type="looks_seteffectto">
-            <value name="VALUE">
-                <shadow type="math_number">
-                    <field name="NUM">0</field>
-                </shadow>
-            </value>
-        </block>
-        <block type="looks_cleargraphiceffects"/>
-        ${blockSeparator}
-        <block type="looks_turbulentdisplace">
-            <value name="AMOUNT"><shadow type="math_number"><field name="NUM">10</field></shadow></value>
-            <value name="SIZE"><shadow type="math_number"><field name="NUM">10</field></shadow></value>
-            <value name="COMPLEXITY"><shadow type="math_number"><field name="NUM">2</field></shadow></value>
-            <value name="EVOLUTION"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
-        </block>
-        <block type="looks_posterize">
-            <value name="VALUE"><shadow type="math_number"><field name="NUM">4</field></shadow></value>
-        </block>
-        <block type="looks_rgbshift">
-            <value name="VALUE"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
-            <value name="DIR"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
-        </block>
-        <block type="looks_edgedetection">
-            <value name="VALUE"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
-        </block>
-        <block type="looks_circularripple">
-            <value name="FREQUENCY"><shadow type="math_number"><field name="NUM">10</field></shadow></value>
-            <value name="VALUE"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
-            <value name="OFFSET"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
-        </block>
-        <block type="looks_pixelstretch">
-            <value name="OFFSET"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
-            <value name="SMOOTHNESS"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
-            <value name="FALLOFF"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
-            <value name="X"><shadow type="math_number"><field name="NUM">50</field></shadow></value>
-            <value name="Y"><shadow type="math_number"><field name="NUM">50</field></shadow></value>
-            <value name="RADIUS"><shadow type="math_number"><field name="NUM">100</field></shadow></value>
-            <value name="ANGLE"><shadow type="math_angle"><field name="NUM">0</field></shadow></value>
-        </block>
-        <block type="looks_bloom">
-            <value name="THRESHOLD"><shadow type="math_number"><field name="NUM">0.7</field></shadow></value>
-            <value name="BLUR"><shadow type="math_number"><field name="NUM">8</field></shadow></value>
-            <value name="VALUE"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
-        </block>
-        <block type="looks_displacementmap">
-            <value name="COSTUME"><shadow type="looks_costume"></shadow></value>
-            <value name="VALUE"><shadow type="math_number"><field name="NUM">10</field></shadow></value>
-        </block>
-        <block type="looks_effectweight">
-            <value name="COSTUME"><shadow type="looks_costume"></shadow></value>
-        </block>
-        ${blockSeparator}
-        ${isStage ? '' : `
-            <block type="looks_show"/>
-            <block type="looks_hide"/>
-        `}
-        ${isStage ? `
-            <block id="backdropnumbername" type="looks_backdropnumbername"/>
-        ` : `
-            <block id="${targetId}_costumenumbername" type="looks_costumenumbername"/>
-            <block id="backdropnumbername" type="looks_backdropnumbername"/>
-            <block id="${targetId}_size" type="looks_size"/>
-        `}
-        ${blockSeparator}
-        <block type="looks_switchvideoto">
-            <value name="VIDEO"><shadow type="looks_video"></shadow></value>
-        </block>
-        <block type="looks_setvideoframeto">
-            <value name="FRAME"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
-        </block>
-        <block type="looks_changevideoframeby">
-            <value name="FRAME"><shadow type="math_number"><field name="NUM">1</field></shadow></value>
-        </block>
-        <block type="looks_addrenderingframe"/>
-        <block type="looks_clearrenderingframe"/>
-        <block type="looks_exportrenderingmp4">
-            <value name="FRAMERATE"><shadow type="math_number"><field name="NUM">30</field></shadow></value>
-        </block>
-        <block type="looks_hideallsprites"/>
-        <block type="looks_changestretchby">
-            <value name="CHANGE"><shadow type="math_number"><field name="NUM">10</field></shadow></value>
-        </block>
-        <block type="looks_setstretchto">
-            <value name="STRETCH"><shadow type="math_number"><field name="NUM">100</field></shadow></value>
-        </block>
-        ${categorySeparator}
-    </category>
-    `;
-};
-
-const events = function (isInitialSetup, isStage, targetId, soundName, colors) {
-    // Note: the category's secondaryColour matches up with the blocks' tertiary color, both used for border color.
+const events = function (colors) {
     return `
     <category name="%{BKY_CATEGORY_EVENTS}" id="events" colour="${colors.primary}" secondaryColour="${colors.tertiary}">
         <block type="event_initialize"/>
@@ -390,8 +117,7 @@ const events = function (isInitialSetup, isStage, targetId, soundName, colors) {
     `;
 };
 
-const control = function (isInitialSetup, isStage, targetId, colors) {
-    // Note: the category's secondaryColour matches up with the blocks' tertiary color, both used for border color.
+const control = function (colors) {
     return `
     <category
         name="%{BKY_CATEGORY_CONTROL}"
@@ -432,8 +158,7 @@ const control = function (isInitialSetup, isStage, targetId, colors) {
     `;
 };
 
-const sensing = function (isInitialSetup, isStage, targetId, colors) {
-    // Note: the category's secondaryColour matches up with the blocks' tertiary color, both used for border color.
+const sensing = function (colors) {
     return `
     <category
         name="%{BKY_CATEGORY_SENSING}"
@@ -453,11 +178,10 @@ const sensing = function (isInitialSetup, isStage, targetId, colors) {
     `;
 };
 
-const operators = function (isInitialSetup, isStage, targetId, colors) {
+const operators = function (isInitialSetup, colors) {
     const apple = translate('OPERATORS_JOIN_APPLE', 'apple');
     const banana = translate('OPERATORS_JOIN_BANANA', 'banana');
     const letter = translate('OPERATORS_LETTEROF_APPLE', 'a');
-    // Note: the category's secondaryColour matches up with the blocks' tertiary color, both used for border color.
     return `
     <category
         name="%{BKY_CATEGORY_OPERATORS}"
@@ -707,8 +431,7 @@ const operators = function (isInitialSetup, isStage, targetId, colors) {
     `;
 };
 
-const variables = function (isInitialSetup, isStage, targetId, colors) {
-    // Note: the category's secondaryColour matches up with the blocks' tertiary color, both used for border color.
+const variables = function (colors) {
     return `
     <category
         name="%{BKY_CATEGORY_VARIABLES}"
@@ -720,8 +443,7 @@ const variables = function (isInitialSetup, isStage, targetId, colors) {
     `;
 };
 
-const myBlocks = function (isInitialSetup, isStage, targetId, colors) {
-    // Note: the category's secondaryColour matches up with the blocks' tertiary color, both used for border color.
+const myBlocks = function (colors) {
     return `
     <category
         name="%{BKY_CATEGORY_MYBLOCKS}"
@@ -788,7 +510,7 @@ const proceduralShapeBlocks = function () {
     ];
 };
 
-const objects = function (costumeName, locale, pluginBlocksXML = '') {
+const objects = function (costumeName, locale, pluginBlocksXML) {
     const number = (name, value) => (
         `<value name="${name}"><shadow type="math_number"><field name="NUM">${value}</field></shadow></value>`
     );
@@ -854,47 +576,39 @@ const objects = function (costumeName, locale, pluginBlocksXML = '') {
     `;
 };
 
-// eslint-disable-next-line max-len
 const extraTurboWarpBlocks = `
 <block type="argument_reporter_boolean"><field name="VALUE">is compiled?</field></block>
 <block type="argument_reporter_boolean"><field name="VALUE">is TurboWarp?</field></block>
 `;
-/* eslint-enable no-unused-vars */
 
 const xmlOpen = '<xml style="display: none">';
 const xmlClose = '</xml>';
 
 /**
- * @param {!boolean} isInitialSetup - Whether the toolbox is for initial setup. If the mode is "initial setup",
- * blocks with localized default parameters (e.g. ask and wait) should not be loaded. (LLK/scratch-gui#5445)
- * @param {?boolean} isStage - Whether the toolbox is for a stage-type target. This is always set to true
- * when isInitialSetup is true.
- * @param {?string} targetId - The current editing target
- * @param {?Array.<object>} categoriesXML - optional array of `{id,xml}` for categories. This can include both core
- * and other extensions: core extensions will be placed in the normal Scratch order; others will go at the bottom.
- * @property {string} id - the extension / category ID.
- * @property {string} xml - the `<category>...</category>` XML for this extension / category.
- * @param {?string} costumeName - The name of the default selected costume dropdown.
- * @param {?string} _backdropName - The name of the default selected backdrop dropdown.
- * @param {?string} soundName -  The name of the default selected sound dropdown.
- * @param {?object} colors - The colors for the theme.
- * @param {?string} locale - The active UI locale.
- * @param {?object} objectsOptions - {pluginBlocksXML, filterXML} for the Objects category.
- * @returns {string} - a ScratchBlocks-style XML document for the contents of the toolbox.
+ * The toolbox: the built-in categories in Shading's order, then the other extensions.
+ * @param {object} [options] What the blocks in the toolbox start with.
+ * @param {boolean} [options.isInitialSetup] Whether scratch-blocks has not loaded yet. Blocks with localized default
+ * values are left out then. (LLK/scratch-gui#5445)
+ * @param {Array<{id: string, xml: string}>} [options.categories] Categories of the extensions, `xml` being the whole
+ * `<category>` element. One with the id of a built-in category replaces it.
+ * @param {string} [options.costumeName] Name of the costume the draw block shows.
+ * @param {object} [options.colors] Block colors of the theme.
+ * @param {string} [options.locale] The active UI locale.
+ * @param {string} [options.pluginBlocksXML] Blocks that plugins add to the Objects category.
+ * @param {Function} [options.filterObjectsXML] Applies the plugins' toolbox filters to the Objects category.
+ * @returns {string} A ScratchBlocks-style XML document for the contents of the toolbox.
  */
-// The backdrop argument is retained for the public toolbox builder signature;
-// the Movie toolbox supplies its own Camera category instead.
-const makeToolboxXML = function (isInitialSetup, isStage = true, targetId, categoriesXML = [],
-    // eslint-disable-next-line no-unused-vars
-    costumeName = '', _backdropName = '', soundName = '', colors = defaultBlockColors, locale = 'en',
-    objectsOptions = {}) {
-    isStage = isInitialSetup || isStage;
-    const gap = [categorySeparator];
-
-    costumeName = xmlEscape(costumeName);
-    soundName = xmlEscape(soundName);
-
-    categoriesXML = categoriesXML.slice();
+const makeToolboxXML = ({
+    isInitialSetup = false,
+    categories = [],
+    costumeName = '',
+    colors = defaultBlockColors,
+    locale = 'en',
+    pluginBlocksXML = '',
+    filterObjectsXML = xml => xml
+} = {}) => {
+    const gap = categorySeparator;
+    const categoriesXML = categories.slice();
     const moveCategory = categoryId => {
         const index = categoriesXML.findIndex(categoryInfo => categoryInfo.id === categoryId);
         if (index >= 0) {
@@ -904,27 +618,26 @@ const makeToolboxXML = function (isInitialSetup, isStage = true, targetId, categ
         }
         // return `undefined`
     };
-    const motionXML = moveCategory('motion') || motion(isInitialSetup, isStage, targetId, colors.motion, locale);
+    const motionXML = moveCategory('motion') || motion(colors.motion, locale);
     // Looks blocks remain registered so existing projects can load, but the
     // category is intentionally hidden from the Movie toolbox.
     moveCategory('looks');
     const objectsCategory = moveCategory('objects');
     // The Objects category is written here rather than generated, so blocks that plugins add to it are inserted
-    // after the shape blocks (objectsOptions.pluginBlocksXML) and plugin toolbox filters run on the result.
-    const filterObjects = objectsOptions.filterXML || (xml => xml);
+    // after the shape blocks and plugin toolbox filters run on the result.
     const objectsXML = objectsCategory ?
-        filterObjects(objects(costumeName, locale, objectsOptions.pluginBlocksXML || '')) : null;
+        filterObjectsXML(objects(xmlEscape(costumeName), locale, pluginBlocksXML)) : null;
     const penFXXML = moveCategory('penfx');
     // Sounds are played by the layer block (objects_draw), so the Sound category is not shown. Its blocks stay
     // registered so existing projects load.
     moveCategory('sound');
-    const eventsXML = moveCategory('event') || events(isInitialSetup, isStage, targetId, soundName, colors.event);
+    const eventsXML = moveCategory('event') || events(colors.event);
     const simulationXML = moveCategory('simulation');
-    const controlXML = moveCategory('control') || control(isInitialSetup, isStage, targetId, colors.control);
-    const sensingXML = moveCategory('sensing') || sensing(isInitialSetup, isStage, targetId, colors.sensing);
-    const operatorsXML = moveCategory('operators') || operators(isInitialSetup, isStage, targetId, colors.operators);
-    const variablesXML = moveCategory('data') || variables(isInitialSetup, isStage, targetId, colors.data);
-    const myBlocksXML = moveCategory('procedures') || myBlocks(isInitialSetup, isStage, targetId, colors.more);
+    const controlXML = moveCategory('control') || control(colors.control);
+    const sensingXML = moveCategory('sensing') || sensing(colors.sensing);
+    const operatorsXML = moveCategory('operators') || operators(isInitialSetup, colors.operators);
+    const variablesXML = moveCategory('data') || variables(colors.data);
+    const myBlocksXML = moveCategory('procedures') || myBlocks(colors.more);
     moveCategory('pen'); // Old projects no longer install a Pen category.
 
     // Always display TurboWarp blocks as the first extension, if it exists,

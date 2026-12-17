@@ -1,6 +1,6 @@
-import createPenFXEngine from './engine';
+import createPenFXEngine from 'scratch-render/src/pen-fx/engine';
 import PenFXCustomShaderManager from './custom-shaders';
-import {BLEND_MODES} from './constants';
+import {BLEND_MODES} from 'scratch-render/src/pen-fx/constants';
 import {mixAmount} from './helpers';
 import {localize, resolveLocale} from '../movie-block-l10n';
 

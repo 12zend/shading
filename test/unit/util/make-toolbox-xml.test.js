@@ -2,7 +2,7 @@ import makeToolboxXML from '../../../src/lib/make-toolbox-xml';
 
 describe('Movie toolbox categories', () => {
     test('exposes the elastic speed control without the retired secondary easing inputs', () => {
-        const toolbox = makeToolboxXML(false, false, 'target', []);
+        const toolbox = makeToolboxXML();
 
         expect(toolbox).toContain('<block type="operator_easing">');
         expect(toolbox).toContain('<value name="SPEED"><shadow type="math_number"><field name="NUM">0</field>');
@@ -11,7 +11,7 @@ describe('Movie toolbox categories', () => {
 
     test('offers procedural shape blocks directly below Draw in Objects', () => {
         const categories = [{id: 'objects', xml: '<category id="objects" />'}];
-        const toolbox = makeToolboxXML(false, false, 'target', categories, 'costume1');
+        const toolbox = makeToolboxXML({categories, costumeName: 'costume1'});
 
         expect(toolbox).toContain('<category name="Objects" id="objects"');
         expect(toolbox).not.toContain('<category name="Shape"');
@@ -91,7 +91,7 @@ describe('Movie toolbox categories', () => {
             {id: 'penfx', xml: '<category id="penfx" />'},
             {id: 'pen', xml: '<category id="pen" />'}
         ];
-        const toolbox = makeToolboxXML(false, false, 'target', categories);
+        const toolbox = makeToolboxXML({categories});
 
         expect(toolbox).not.toContain('id="pen"');
         expect(toolbox.indexOf('id="events"')).toBeLessThan(toolbox.indexOf('id="custom"'));
@@ -102,7 +102,7 @@ describe('Movie toolbox categories', () => {
             {id: 'custom', xml: '<category id="custom" />'},
             {id: 'penfx', xml: '<category id="penfx" />'}
         ];
-        const toolbox = makeToolboxXML(false, false, 'target', categories);
+        const toolbox = makeToolboxXML({categories});
 
         expect(toolbox.indexOf('id="penfx"')).toBeLessThan(toolbox.indexOf('id="events"'));
         expect(toolbox.indexOf('id="penfx"')).toBeLessThan(toolbox.indexOf('id="motion"'));
@@ -114,7 +114,7 @@ describe('Movie toolbox categories', () => {
             {id: 'looks', xml: '<category id="looks"><block type="looks_show" /></category>'},
             {id: 'custom', xml: '<category id="custom" />'}
         ];
-        const toolbox = makeToolboxXML(false, false, 'target', categories);
+        const toolbox = makeToolboxXML({categories});
 
         expect(toolbox).not.toContain('id="looks"');
         expect(toolbox).not.toContain('type="looks_');
@@ -123,7 +123,7 @@ describe('Movie toolbox categories', () => {
     });
 
     test('renames Motion to Camera and only offers camera controls', () => {
-        const toolbox = makeToolboxXML(false, false, 'target', []);
+        const toolbox = makeToolboxXML();
 
         expect(toolbox).toContain('<category name="Camera" id="motion"');
         expect(toolbox).toContain('type="motion_setcamerato"');
@@ -135,16 +135,14 @@ describe('Movie toolbox categories', () => {
 
     test('localizes Movie categories in Japanese mode', () => {
         const categories = [{id: 'objects', xml: '<category id="objects" />'}];
-        const toolbox = makeToolboxXML(
-            false, false, 'target', categories, 'costume1', undefined, undefined, undefined, 'ja'
-        );
+        const toolbox = makeToolboxXML({categories, costumeName: 'costume1', locale: 'ja'});
 
         expect(toolbox).toContain('<category name="レイヤー" id="objects"');
         expect(toolbox).toContain('<category name="カメラ" id="motion"');
     });
 
     test('moves object transforms out of Camera', () => {
-        const toolbox = makeToolboxXML(false, false, 'target', []);
+        const toolbox = makeToolboxXML();
 
         expect(toolbox).not.toContain('type="motion_setscale"');
         expect(toolbox).not.toContain('type="motion_setrotation"');
@@ -156,7 +154,7 @@ describe('Movie toolbox categories', () => {
             {id: 'objects', xml: '<category id="objects" />'},
             {id: 'sound', xml: '<category id="sound"><block type="sound_play" /></category>'}
         ];
-        const toolbox = makeToolboxXML(false, false, 'target', categories, '', '', 'Music');
+        const toolbox = makeToolboxXML({categories});
 
         expect(toolbox).not.toContain('type="event_whenflagclicked"');
         expect(toolbox).toContain('<block type="event_initialize"/>');
@@ -176,7 +174,7 @@ describe('Movie toolbox categories', () => {
     });
 
     test('curates core categories around compositing while legacy opcodes remain loadable', () => {
-        const toolbox = makeToolboxXML(false, false, 'target', []);
+        const toolbox = makeToolboxXML();
 
         // Camera.
         expect(toolbox).not.toContain('type="motion_gotoxy"');
