@@ -1,9 +1,9 @@
+import {PenFXCustomShaderManager} from '../../../scratch-vm/src/lib/pen-fx/custom-shaders';
 import {
     CUSTOM_SHADER_FORMAT,
     CUSTOM_SHADER_VERSION,
-    PenFXCustomShaderManager,
     normalizePackage
-} from '../../../scratch-vm/src/lib/pen-fx/custom-shaders';
+} from '../../../scratch-vm/src/lib/pen-fx/shader-package';
 import {PRESET_FIELD_NAME, installInputPresetFields, setBlockInputs} from '../../../src/lib/plugins/ui/input-presets';
 import {createPenFXClass} from '../../helpers/official-plugins';
 

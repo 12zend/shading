@@ -3,14 +3,16 @@ import VM from 'scratch-vm';
 
 import {createPenFXClass, installPenFX, requirePluginModule} from '../../helpers/official-plugins';
 import {
-    CUSTOM_SHADER_FORMAT,
     CUSTOM_SHADER_PROJECT_KEY,
-    CUSTOM_SHADER_VERSION,
     PenFXCustomShaderManager,
-    normalizePackage,
-    opcodeFor,
-    parseShaderZip
+    opcodeFor
 } from '../../../scratch-vm/src/lib/pen-fx/custom-shaders';
+import {
+    CUSTOM_SHADER_FORMAT,
+    CUSTOM_SHADER_VERSION,
+    normalizePackage,
+    parseShaderZip
+} from '../../../scratch-vm/src/lib/pen-fx/shader-package';
 import {registerEngineProgram} from '../../../scratch-render/src/pen-fx/engine';
 import legacyOpcodes from '../../../src/lib/plugins/legacy-plugin-opcodes.json';
 

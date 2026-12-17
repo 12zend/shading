@@ -6,11 +6,8 @@ import VM from 'scratch-vm';
 
 import installMovieEasing from '../../../scratch-vm/src/lib/movie-easing';
 import {getEvaluationTime} from '../../../scratch-vm/src/lib/object-animation';
-import PenFXCustomShaderManager, {
-    CUSTOM_SHADER_FORMAT,
-    CUSTOM_SHADER_VERSION,
-    opcodeFor
-} from '../../../scratch-vm/src/lib/pen-fx/custom-shaders';
+import PenFXCustomShaderManager, {opcodeFor} from '../../../scratch-vm/src/lib/pen-fx/custom-shaders';
+import {CUSTOM_SHADER_FORMAT, CUSTOM_SHADER_VERSION} from '../../../scratch-vm/src/lib/pen-fx/shader-package';
 import {buildProject, createHarness} from '../../helpers/movie-determinism';
 
 const LEGACY_SCOPES = [{type: 'scale', scale: 0.5, legacy: true}, {type: 'offset', offset: 1, legacy: true}];

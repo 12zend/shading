@@ -1,5 +1,3 @@
-/* eslint-disable */
-
 import Cast from '../../util/cast';
 import {getContextDepthResource} from '../movie-depth-resource';
 
@@ -9,7 +7,7 @@ const number = value => {
 };
 
 const numberOr = (value, fallback) => (
-    value === undefined || value === null || value === '' ? fallback : number(value)
+    typeof value === 'undefined' || value === null || value === '' ? fallback : number(value)
 );
 
 const mixAmount = value => Math.min(1, Math.max(0, numberOr(value, 100) / 100));
@@ -42,7 +40,7 @@ const gradient = value => {
     }
     const sourceStops = descriptor && Array.isArray(descriptor.stops) ? descriptor.stops : defaultStops;
     const stops = sourceStops.map(stop => ({
-        color: color(stop && stop.color || '#000000'),
+        color: color((stop && stop.color) || '#000000'),
         position: Math.min(1, Math.max(0, numberOr(stop && stop.position, 0)))
     })).slice(0, 8);
     if (!stops.length) {

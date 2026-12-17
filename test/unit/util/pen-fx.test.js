@@ -619,6 +619,7 @@ describe('built-in Pen FX category', () => {
         const penFX = new PenFX();
         penFX.engine = {
             _restoreGLState: jest.fn(),
+            clearAccumulationStack: jest.fn(),
             clearGroupStack: jest.fn(),
             clearMatteStack: jest.fn()
         };
@@ -628,6 +629,7 @@ describe('built-in Pen FX category', () => {
         expect(penFX.effectCaptureStack).toEqual([]);
         expect(penFX.engine.clearGroupStack).toHaveBeenCalledTimes(1);
         expect(penFX.engine.clearMatteStack).toHaveBeenCalledTimes(1);
+        expect(penFX.engine.clearAccumulationStack).toHaveBeenCalledTimes(1);
         expect(penFX.engine._restoreGLState).toHaveBeenCalledTimes(1);
     });
 

@@ -1,5 +1,3 @@
-/* eslint-disable */
-
 import createPenFXEngine from './engine';
 import PenFXCustomShaderManager from './custom-shaders';
 import {BLEND_MODES} from './constants';
@@ -16,11 +14,10 @@ const createPenFXClass = vm => {
     const PenFXEngine = createPenFXEngine(gl, renderer);
 
     class PenFX {
-        constructor() {
+        constructor () {
             this.engine = null;
             this.blendMode = 'normal';
             this.blendOpacity = 1;
-            this.warned = false;
             this.effectCaptureStack = [];
             this.groupEffectScope = null;
             this.shaderProgramOverrides = null;
@@ -35,7 +32,7 @@ const createPenFXClass = vm => {
             }
         }
 
-        getInfo() {
+        getInfo () {
             return {
                 id: 'penfx',
                 name: localize(resolveLocale(null, vm), 'Looks', 'エフェクト'),
@@ -47,7 +44,7 @@ const createPenFXClass = vm => {
             };
         }
 
-        _getEngine() {
+        _getEngine () {
             if (!this.engine) {
                 this.engine = typeof renderer.createPenFXEngine === 'function' ?
                     renderer.createPenFXEngine() : new PenFXEngine();
@@ -56,13 +53,23 @@ const createPenFXClass = vm => {
             return this.engine;
         }
 
-        importShaderPackage() {
+        // Rendering errors are logged and must not stop the script or the frame that caused them.
+        _runOnEngine (callback, fallback) {
+            try {
+                return callback(this._getEngine());
+            } catch (error) {
+                console.error('[Pen FX]', error);
+                return fallback;
+            }
+        }
+
+        importShaderPackage () {
             this.customShaders.openImportPicker();
         }
 
         // A picker subscribes while it is open. Captures run inside the render transaction, when the block's
         // input is current, and listeners are notified afterwards so UI code never runs inside the frame.
-        requestInputPreview(blockId, listener) {
+        requestInputPreview (blockId, listener) {
             const key = String(blockId || '');
             if (!this.inputPreviewListeners.has(key)) this.inputPreviewListeners.set(key, new Set());
             const listeners = this.inputPreviewListeners.get(key);
@@ -75,13 +82,13 @@ const createPenFXClass = vm => {
             };
         }
 
-        hasInputPreviewListener(blockId) {
+        hasInputPreviewListener (blockId) {
             const listeners = blockId && this.inputPreviewListeners.get(blockId);
             return Boolean(listeners && listeners.size);
         }
 
         // Call from an effect callback (inside _safe) before the effect draws, to record the block's input.
-        captureInputPreview(engine, blockId) {
+        captureInputPreview (engine, blockId) {
             const listeners = blockId && this.inputPreviewListeners.get(blockId);
             if (!listeners || !listeners.size || typeof engine.captureEffectInput !== 'function') return;
             const now = Date.now();
@@ -104,7 +111,7 @@ const createPenFXClass = vm => {
             }, 0);
         }
 
-        captureCurrentPenLayer() {
+        captureCurrentPenLayer () {
             try {
                 if (vm.runtime.renderer && typeof vm.runtime.renderer.getMovieBufferId === 'function') {
                     vm.runtime.renderer.getMovieBufferId();
@@ -116,7 +123,7 @@ const createPenFXClass = vm => {
             }
         }
 
-        _executeSafe(callback, blendMode, blendOpacity, renderContext = null, effect = null) {
+        _executeSafe (callback, blendMode, blendOpacity, renderContext = null, effect = null) {
             const previousBlendMode = this.blendMode;
             const previousBlendOpacity = this.blendOpacity;
             let engine;
@@ -143,17 +150,17 @@ const createPenFXClass = vm => {
             }
         }
 
-        _getEffectRenderContext(effect) {
+        _getEffectRenderContext (effect) {
             const movieAssetManager = vm.runtime.movieAssetManager;
             const depth = movieAssetManager && typeof movieAssetManager.getDepthResource === 'function' ?
                 movieAssetManager.getDepthResource(effect && effect.targetId) : null;
             return {
                 resources: {depth},
-                targetId: effect && effect.targetId || null
+                targetId: (effect && effect.targetId) || null
             };
         }
 
-        _safe(callback, options = {}) {
+        _safe (callback, options = {}) {
             const programOverrides = this.shaderProgramOverrides;
             if (programOverrides) {
                 const effectCallback = callback;
@@ -166,7 +173,7 @@ const createPenFXClass = vm => {
                 blendMode: this.blendMode,
                 blendOpacity: this.blendOpacity,
                 callback,
-                targetId: options.target && options.target.id || null
+                targetId: (options.target && options.target.id) || null
             };
             if (options.groupEffectScope === 'expanded' || this.groupEffectScope === 'expanded') {
                 effectData.groupEffectScope = 'expanded';
@@ -188,7 +195,7 @@ const createPenFXClass = vm => {
             );
         }
 
-        withShaderProgramOverrides(overrides, callback) {
+        withShaderProgramOverrides (overrides, callback) {
             const previous = this.shaderProgramOverrides;
             this.shaderProgramOverrides = overrides;
             try {
@@ -198,7 +205,7 @@ const createPenFXClass = vm => {
             }
         }
 
-        withGroupEffectScope(scope, callback) {
+        withGroupEffectScope (scope, callback) {
             const previous = this.groupEffectScope;
             this.groupEffectScope = scope === 'expanded' ? 'expanded' : null;
             try {
@@ -208,15 +215,15 @@ const createPenFXClass = vm => {
             }
         }
 
-        beginEffectCapture() {
+        beginEffectCapture () {
             this.effectCaptureStack.push([]);
         }
 
-        endEffectCapture() {
+        endEffectCapture () {
             return this.effectCaptureStack.pop() || [];
         }
 
-        applyCapturedEffects(effects, renderContext = null) {
+        applyCapturedEffects (effects, renderContext = null) {
             for (const effect of effects || []) {
                 this._executeSafe(
                     effect.callback,
@@ -228,163 +235,98 @@ const createPenFXClass = vm => {
             }
         }
 
-        beginGroup() { this._safe(engine => engine.beginGroup()); }
-        endGroup(options) { this._safe(engine => engine.endGroup(options)); }
-        drawRenderPass(name, options) { this._safe(engine => engine.drawRenderPass(name, options)); }
-        clearRenderPass(name) {
+        beginGroup () {
+            this._safe(engine => engine.beginGroup());
+        }
+        endGroup (options) {
+            this._safe(engine => engine.endGroup(options));
+        }
+        drawRenderPass (name, options) {
+            this._safe(engine => engine.drawRenderPass(name, options));
+        }
+        clearRenderPass (name) {
             if (!this.engine) return;
             this._safe(engine => engine.clearRenderPass(name));
         }
-        clearRenderPasses() {
+        clearRenderPasses () {
             if (!this.engine) return;
             this._safe(engine => engine.clearRenderPasses());
         }
 
         // Layers run immediately even inside an effect capture: they hold drawing, not an effect.
-        beginLayer() {
-            try {
-                return this._getEngine().beginLayer();
-            } catch (error) {
-                console.error('[Pen FX]', error);
-                return false;
-            }
+        beginLayer () {
+            return this._runOnEngine(engine => engine.beginLayer(), false);
         }
 
-        endLayer() {
-            try {
-                return this._getEngine().endLayer();
-            } catch (error) {
-                console.error('[Pen FX]', error);
-                return null;
-            }
+        endLayer () {
+            return this._runOnEngine(engine => engine.endLayer(), null);
         }
 
-        releaseLayer(layer) {
+        releaseLayer (layer) {
             if (!this.engine || !layer) return;
-            try {
-                this.engine.releaseLayer(layer);
-            } catch (error) {
-                console.error('[Pen FX]', error);
-            }
+            this._runOnEngine(engine => engine.releaseLayer(layer));
         }
 
         // Time sampling (motion blur, echo): samples are layers added into an accumulation buffer.
-        beginAccumulation() {
-            try {
-                const engine = this._getEngine();
-                return typeof engine.beginAccumulation === 'function' && engine.beginAccumulation();
-            } catch (error) {
-                console.error('[Pen FX]', error);
-                return false;
-            }
+        beginAccumulation () {
+            return this._runOnEngine(engine => engine.beginAccumulation(), false);
         }
 
-        accumulateLayer(layer, weight, operation) {
+        accumulateLayer (layer, weight, operation) {
             if (!this.engine || !layer) return false;
-            try {
-                return this.engine.accumulateLayer(layer, weight, operation);
-            } catch (error) {
-                console.error('[Pen FX]', error);
-                return false;
-            }
+            return this._runOnEngine(engine => engine.accumulateLayer(layer, weight, operation), false);
         }
 
-        endAccumulation(options) {
-            if (!this.engine || typeof this.engine.endAccumulation !== 'function') return false;
-            try {
-                return this.engine.endAccumulation(options);
-            } catch (error) {
-                console.error('[Pen FX]', error);
-                return false;
-            }
+        endAccumulation (options) {
+            if (!this.engine) return false;
+            return this._runOnEngine(engine => engine.endAccumulation(options), false);
         }
 
-        getAccumulationPrecision() {
-            try {
-                const engine = this._getEngine();
-                return typeof engine.getAccumulationPrecision === 'function' ? engine.getAccumulationPrecision() : null;
-            } catch (error) {
-                return null;
-            }
+        getAccumulationPrecision () {
+            return this._runOnEngine(engine => engine.getAccumulationPrecision(), null);
         }
 
-        beginMatte() {
-            try {
-                return this._getEngine().beginMatte();
-            } catch (error) {
-                console.error('[Pen FX]', error);
-                return false;
-            }
+        beginMatte () {
+            return this._runOnEngine(engine => engine.beginMatte(), false);
         }
 
-        beginMatteMask() {
-            try {
-                return this._getEngine().beginMatteMask();
-            } catch (error) {
-                console.error('[Pen FX]', error);
-                return false;
-            }
+        beginMatteMask () {
+            return this._runOnEngine(engine => engine.beginMatteMask(), false);
         }
 
-        endMatte(options) {
-            try {
-                return this._getEngine().endMatte(options);
-            } catch (error) {
-                console.error('[Pen FX]', error);
-                return false;
-            }
+        endMatte (options) {
+            return this._runOnEngine(engine => engine.endMatte(options), false);
         }
 
-        beginFrame() {
-            try {
-                return this._getEngine().beginFrame();
-            } catch (error) {
-                console.error('[Pen FX]', error);
-                return false;
-            }
+        beginFrame () {
+            return this._runOnEngine(engine => engine.beginFrame(), false);
         }
 
-        commitFrame() {
-            try {
-                return this._getEngine().commitFrame();
-            } catch (error) {
-                console.error('[Pen FX]', error);
-                return false;
-            }
+        commitFrame () {
+            return this._runOnEngine(engine => engine.commitFrame(), false);
         }
 
-        cancelFrame() {
-            try {
-                return this._getEngine().cancelFrame();
-            } catch (error) {
-                console.error('[Pen FX]', error);
-                return false;
-            }
+        cancelFrame () {
+            return this._runOnEngine(engine => engine.cancelFrame(), false);
         }
 
-        cancelGroups() {
+        cancelGroups () {
             this.effectCaptureStack.length = 0;
             if (!this.engine) return;
-            try {
-                this.engine.clearGroupStack();
-                this.engine.clearMatteStack();
-                if (typeof this.engine.clearAccumulationStack === 'function') this.engine.clearAccumulationStack();
-                this.engine._restoreGLState();
-            } catch (error) {
-                console.error('[Pen FX]', error);
-            }
+            this._runOnEngine(engine => {
+                engine.clearGroupStack();
+                engine.clearMatteStack();
+                engine.clearAccumulationStack();
+                engine._restoreGLState();
+            });
         }
 
-        drawDefaultBackground(color4f) {
+        drawDefaultBackground (color4f) {
             if (vm.runtime.renderer) vm.runtime.renderer.getMovieBufferId();
-            try {
-                this._getEngine().drawDefaultBackground(color4f);
-            } catch (error) {
-                console.error('[Pen FX]', error);
-            }
+            this._runOnEngine(engine => engine.drawDefaultBackground(color4f));
         }
 
-        setBlendMode(args) {
+        setBlendMode (args) {
             const mode = String(args.TYPE);
             this.blendMode = BLEND_MODES.includes(mode) ? mode : 'normal';
             this.blendOpacity = mixAmount(args.OPACITY);

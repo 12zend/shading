@@ -636,7 +636,8 @@ Scene の固定ライトは持たない。`lights === null` のときは Objects
 | `scratch-vm/src/lib/movie-audio-mix.js` | 書き出す音声 clip の時刻合わせ、結合、ミックス |
 | `scratch-vm/src/lib/project-format.js` | `.shade`、`mb3` marker、Movie feature 検出 |
 | `scratch-vm/src/lib/pen-fx/core.js` | PenFX runtime と合成 transaction |
-| `scratch-vm/src/lib/pen-fx/custom-shaders.js` | shader package の検証・登録・保存（Custom Shader がメイン） |
+| `scratch-vm/src/lib/pen-fx/shader-package.js` | shader package 形式の検証と zip の読み込み |
+| `scratch-vm/src/lib/pen-fx/custom-shaders.js` | shader package のブロックへの登録・保存（Custom Shader がメイン） |
 | `src/lib/my-blocks-scene.js` | My Blocks Scene compiler、内蔵 `scene.frag` への関数合成、PenFX custom shader 実行 |
 | `src/lib/my-blocks-scene-blocks.js` | My Blocks Scene の Blockly 定義、カテゴリ、procedure mutation |
 | `scratch-render/src/model-runtime.js` | Three.js model、camera、light、depth rendering |
