@@ -4,7 +4,7 @@ import {
     KEYFRAME_TIME_EPSILON,
     TIMELINE_DEFAULT_DURATION
 } from './movie-asset-manager-constants';
-import {ROTATION_ORDERS} from 'scratch-render/src/model-runtime';
+import {DEFAULT_FOCAL_LENGTH, DEFAULT_FOV, ROTATION_ORDERS} from 'scratch-render/src/model-runtime';
 import {isTimeInRange} from './time-range';
 
 const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
@@ -224,6 +224,21 @@ const seekVideoElement = async (element, time) => {
     return element;
 };
 
+// A camera at the origin that looks along the z axis: what sprites drawn without a camera are seen through.
+const createDefaultCamera = () => ({
+    fov: DEFAULT_FOV,
+    focalLength: DEFAULT_FOCAL_LENGTH,
+    position: {x: 0, y: 0, z: 0},
+    rotation: {x: 0, y: 0, z: 0},
+    rotationOrder: 'XYZ'
+});
+
+const cloneModelTransform = transform => ({
+    ...transform,
+    rotation: {...transform.rotation},
+    scale: cloneScale(transform.scale)
+});
+
 const cloneCamera = camera => {
     if (!camera) return null;
     const clone = {...camera};
@@ -239,6 +254,8 @@ export {
     canvasToBlob,
     clamp,
     cloneCamera,
+    cloneModelTransform,
+    createDefaultCamera,
     cloneScale,
     copyArrayBuffer,
     escapeRegExp,

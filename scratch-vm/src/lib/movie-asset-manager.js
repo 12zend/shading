@@ -7,10 +7,6 @@ import {
     RENDERING_DEFAULT_FRAME_RATE,
     TIMELINE_DEFAULT_DURATION
 } from './movie-asset-manager-constants';
-import {
-    DEFAULT_FOV,
-    focalLengthFromFOV
-} from 'scratch-render/src/model-runtime';
 import installMovieFrameGraphRenderer from './movie-frame-graph';
 
 import MovieAssetManagerAssets from './movie-asset-manager-assets';
@@ -58,13 +54,7 @@ class MovieAssetManager extends EventEmitter {
             waitingForVideo: false,
             width: stageWidth
         };
-        this.camera = {
-            fov: DEFAULT_FOV,
-            focalLength: focalLengthFromFOV(DEFAULT_FOV, stageWidth, stageHeight),
-            position: {x: 0, y: 0, z: 0},
-            rotation: {x: 0, y: 0, z: 0},
-            rotationOrder: 'XYZ'
-        };
+        this.camera = this.createStageCamera();
         // `camera [on/off]`: whether later draws are seen through the camera or the default view.
         this.cameraEnabled = true;
         this.frameGraphRenderer = installMovieFrameGraphRenderer(

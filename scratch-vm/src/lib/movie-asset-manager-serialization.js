@@ -72,6 +72,7 @@ const MovieAssetManagerSerializationMethods = {
         this.vm.deserializeProject = async (projectJSON, zip) => {
             this.clearRenderingFrames();
             this.lights = null;
+            this.disposeBuildings();
             const videoPromise = this.deserializeVideos(projectJSON[VIDEO_PROJECT_KEY], zip);
             const costumeGroups = this.deserializeCostumeGroups(projectJSON[COSTUME_GROUP_PROJECT_KEY]);
             const modelPromise = this.deserializeModels(projectJSON[MODEL_PROJECT_KEY], zip);
@@ -424,14 +425,11 @@ const MovieAssetManagerSerializationMethods = {
                     };
                 }).filter(Boolean);
                 if (state.modelScene.length) {
-                    state.modelAssetId = state.modelScene[state.modelScene.length - 1].assetId;
-                    if (state.requestedMode !== 'model') state.renderVersion++;
-                    state.requestedMode = 'model';
-                    this.clearPendingVideoFrames(state);
+                    this.showModelScene(target);
                     this.runWithoutWaiting(this.queueModelSceneRender(target));
                 }
             } else if (transform.model) {
-                this.runWithoutWaiting(this.switchModel(target, transform.model));
+                this.runWithoutWaiting(this.replaceModelScene(target, transform.model));
             }
         }
     },

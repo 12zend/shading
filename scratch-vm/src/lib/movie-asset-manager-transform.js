@@ -13,6 +13,7 @@ import {
 import {FRAME_GRAPH_NODE_TYPES} from './movie-frame-graph';
 import {
     cloneCamera,
+    createDefaultCamera,
     normalizeRotationOrder,
     normalizeScale,
     toNumber
@@ -28,7 +29,6 @@ const MovieAssetManagerTransformMethods = {
                 displayedVideoAssetId: null,
                 ignoreCamera: false,
                 mode: 'costume',
-                modelAssetId: null,
                 modelFrame: 1,
                 modelRenderCamera: null,
                 modelScene: [],
@@ -50,11 +50,9 @@ const MovieAssetManagerTransformMethods = {
                 requestedMode: 'costume',
                 depthResource: null,
                 shapeSkinId: null,
+                // The text of a text block: {family, fontName, text}.
+                shownText: null,
                 skinId: null,
-                textKey: null,
-                textKeyFamily: null,
-                textKeyFontName: null,
-                textKeyText: null,
                 textQueue: [],
                 textRenderPromise: null,
                 video: null,
@@ -82,7 +80,6 @@ const MovieAssetManagerTransformMethods = {
         target.x = state.worldX;
         target.y = state.worldY;
         this.applyProjection(target);
-        this.rerenderTargetModel(target);
         if (target.onTargetMoved) target.onTargetMoved(target, oldX, oldY, force);
         this.runtime.requestTargetsUpdate(target);
     },
@@ -107,7 +104,6 @@ const MovieAssetManagerTransformMethods = {
         target.x = state.worldX;
         target.y = state.worldY;
         this.applyProjection(target);
-        this.rerenderTargetModel(target);
         if (target.onTargetMoved) target.onTargetMoved(target, oldX, oldY);
         this.runtime.requestTargetsUpdate(target);
     },
@@ -135,7 +131,7 @@ const MovieAssetManagerTransformMethods = {
         const state = this.getTargetState(target);
         target.direction = normalized;
         state.rotation.z = 90 - normalized;
-        this.refreshTargetRotation(target);
+        this.applyProjection(target);
         this.runtime.requestTargetsUpdate(target);
     },
 
@@ -146,7 +142,7 @@ const MovieAssetManagerTransformMethods = {
         state.rotation.y = toNumber(y, state.rotation.y);
         state.rotation.z = toNumber(z, state.rotation.z);
         target.direction = 90 - state.rotation.z;
-        this.refreshTargetRotation(target);
+        this.applyProjection(target);
         this.runtime.requestTargetsUpdate(target);
     },
 
@@ -159,7 +155,6 @@ const MovieAssetManagerTransformMethods = {
             z: normalizeScale(z, state.scale.z)
         };
         this.applyProjection(target);
-        this.rerenderTargetModel(target);
         this.runtime.requestTargetsUpdate(target);
     },
 
@@ -177,19 +172,7 @@ const MovieAssetManagerTransformMethods = {
         const state = this.getTargetState(target);
         state.rotationOrder = normalizeRotationOrder(order);
         state.projectionKey = null;
-        this.refreshTargetRotation(target);
-    },
-
-    refreshTargetRotation (target) {
-        this.rerenderTargetModel(target);
         this.applyProjection(target);
-    },
-
-    rerenderTargetModel (target) {
-        const state = this.getTargetState(target);
-        if (state.requestedMode !== 'model' || !state.modelScene.length) return;
-        // A render-model block captures the transform at that point in the script. Do not move models which have
-        // already been added to the temporary scene when the sprite transform changes later.
     },
 
     getStageSize () {
@@ -273,6 +256,12 @@ const MovieAssetManagerTransformMethods = {
         this.cameraChanged(true);
     },
 
+    // The view a project starts with: the default camera, with the default field of view over the project's stage.
+    createStageCamera () {
+        const [width, height] = this.getStageSize();
+        return {...createDefaultCamera(), focalLength: focalLengthFromFOV(DEFAULT_FOV, width, height)};
+    },
+
     /**
      * The camera a draw at this point is seen through. While the camera is turned off, later draws use the
      * default view (origin, no rotation, default FOV) and the camera keeps its own settings for later.
@@ -280,14 +269,7 @@ const MovieAssetManagerTransformMethods = {
      */
     getAppliedCamera () {
         if (this.cameraEnabled !== false) return this.camera;
-        const [width, height] = this.getStageSize();
-        return {
-            fov: DEFAULT_FOV,
-            focalLength: focalLengthFromFOV(DEFAULT_FOV, width, height),
-            position: {x: 0, y: 0, z: 0},
-            rotation: {x: 0, y: 0, z: 0},
-            rotationOrder: 'XYZ'
-        };
+        return this.createStageCamera();
     },
 
     setCameraEnabled (value) {
@@ -317,32 +299,25 @@ const MovieAssetManagerTransformMethods = {
         this.emit('cameraChanged', cloneCamera(this.camera));
     },
 
-    applyCamera (rerenderModels = true, requestedCamera = null) {
-        const camera = requestedCamera || this.getAppliedCamera();
-        for (const target of this.runtime.targets || []) {
-            if (target.isStage) continue;
-            this.applyProjection(target, camera);
-            if (rerenderModels) {
-                const state = this.getTargetState(target);
-                if (state.mode === 'model') {
-                    this.runWithoutWaiting(this.queueModelSceneRender(target, camera, true));
-                }
-            }
-        }
-        this.runtime.requestRedraw();
+    applyCamera (rerenderModels = true) {
+        this.runWithoutWaiting(this.applyFrameGraphCamera(null, rerenderModels));
     },
 
+    /**
+     * See every sprite through a camera.
+     * @param {?object} requestedCamera The camera; null for the current one.
+     * @param {boolean} rerenderModels Whether 3D scenes are drawn again from the new view.
+     * @returns {?Promise} Resolves when scenes that still load their models are drawn.
+     */
     applyFrameGraphCamera (requestedCamera, rerenderModels = true) {
         const camera = requestedCamera || cloneCamera(this.getAppliedCamera());
         const renders = [];
         for (const target of this.runtime.targets || []) {
             if (target.isStage) continue;
             this.applyProjection(target, camera);
-            if (!rerenderModels) continue;
-            const state = this.getTargetState(target);
-            if (state.mode !== 'model') continue;
+            if (!rerenderModels || this.getTargetState(target).mode !== 'model') continue;
             const render = this.queueModelSceneRender(target, camera, true);
-            if (render && typeof render.then === 'function') renders.push(render);
+            if (render) renders.push(render);
         }
         this.runtime.requestRedraw();
         if (renders.length) return Promise.all(renders);
@@ -357,12 +332,7 @@ const MovieAssetManagerTransformMethods = {
         ) return;
         const state = this.getTargetState(target);
         if (this.projectionBatchDepth > 0) return;
-        const camera = requestedCamera || this.getAppliedCamera() || {
-            focalLength: DEFAULT_FOCAL_LENGTH,
-            position: {x: 0, y: 0, z: 0},
-            rotation: {x: 0, y: 0, z: 0},
-            rotationOrder: 'XYZ'
-        };
+        const camera = requestedCamera || this.getAppliedCamera() || createDefaultCamera();
         const cameraPosition = camera.position || {};
         const cameraRotation = camera.rotation || {};
         const projectionKey = [
@@ -457,17 +427,7 @@ const MovieAssetManagerTransformMethods = {
         const renderer = this.runtime.renderer;
         const drawable = renderer && renderer._allDrawables && renderer._allDrawables[target.drawableID];
         if (!drawable || !drawable.skin || typeof drawable.getUniforms !== 'function') return;
-        const camera = state.ignoreCamera ? {
-            focalLength: DEFAULT_FOCAL_LENGTH,
-            position: {x: 0, y: 0, z: 0},
-            rotation: {x: 0, y: 0, z: 0},
-            rotationOrder: 'XYZ'
-        } : (requestedCamera || this.getAppliedCamera() || {
-            focalLength: DEFAULT_FOCAL_LENGTH,
-            position: {x: 0, y: 0, z: 0},
-            rotation: {x: 0, y: 0, z: 0},
-            rotationOrder: 'XYZ'
-        });
+        const camera = (!state.ignoreCamera && (requestedCamera || this.getAppliedCamera())) || createDefaultCamera();
         const matrix = spritePlaneMatrix({
             position: {
                 x: state.worldX,

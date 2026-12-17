@@ -27,11 +27,6 @@ import {
 
 const MAX_FONT_LOOKUP_CACHE = 128;
 
-// Font names are validated to `[-\w ]` and never contain `\0`, so `\0` safely separates
-// the font/text key parts without JSON escaping. Building one key per draw instead of
-// JSON.stringify plus a second `:`-joined key removes most per-draw string work.
-const getTextCacheKey = (font, text) => `${font.name}\0${font.family}\0${text}`;
-
 const MovieAssetManagerMediaMethods = {
     async addVideoFromFile (targetId, file) {
         const dataFormat = getExtension(file.name);
@@ -671,34 +666,27 @@ const MovieAssetManagerMediaMethods = {
         const state = this.getTargetState(target);
         const font = this.getFont(requestedFont);
         const text = typeof requestedText === 'string' ? requestedText : String(requestedText);
-        // Fast same-text check without allocating the concatenated key (common in loops that
-        // move the same text every tick). Component fields are maintained alongside textKey.
-        if (state.mode === 'text' && state.textKeyText === text &&
-            state.textKeyFontName === font.name && state.textKeyFamily === font.family &&
-            !state.textRenderPromise && state.textQueue.length === 0) return;
-        const textKey = getTextCacheKey(font, text);
-        if (state.mode === 'text' && state.textKey === textKey &&
+        const shown = state.shownText;
+        // Loops set the same text every tick.
+        if (state.mode === 'text' && shown && shown.text === text &&
+            shown.fontName === font.name && shown.family === font.family &&
             !state.textRenderPromise && state.textQueue.length === 0) return;
         if (state.requestedMode !== 'text') state.renderVersion++;
         state.requestedMode = 'text';
-        state.textKey = textKey;
-        state.textKeyFontName = font.name;
-        state.textKeyFamily = font.family;
-        state.textKeyText = text;
+        state.shownText = {family: font.family, fontName: font.name, text};
         this.clearPendingVideoFrames(state);
 
         const fontLoad = this.ensureFontLoaded(font.name);
         if (!fontLoad && !state.textRenderPromise && state.textQueue.length === 0) {
             // Keep loaded-font rendering synchronous. Warp-mode scripts may stamp or otherwise consume each
             // intermediate appearance before the next block changes it.
-            this.renderText(target, font, text, textKey);
+            this.renderText(target, font, text);
             return;
         }
 
         state.textQueue.push({
             font,
             fontLoad,
-            key: textKey,
             renderVersion: state.renderVersion,
             text
         });
@@ -734,7 +722,7 @@ const MovieAssetManagerMediaMethods = {
                 continue;
             }
 
-            this.renderText(target, request.font, request.text, request.key);
+            this.renderText(target, request.font, request.text);
         }
     },
 
@@ -789,15 +777,11 @@ const MovieAssetManagerMediaMethods = {
         const state = this.getTargetState(target);
         state.renderVersion++;
         state.requestedMode = 'costume';
-        state.textKey = null;
-        state.textKeyFamily = null;
-        state.textKeyFontName = null;
-        state.textKeyText = null;
+        state.shownText = null;
         state.textQueue.length = 0;
         this.clearPendingVideoFrames(state);
         state.modelRenderVersion++;
         state.modelScene = [];
-        state.modelAssetId = null;
         state.mode = 'costume';
         state.projectionKey = null;
         state.penOnly = false;

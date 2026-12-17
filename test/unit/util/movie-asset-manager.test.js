@@ -854,7 +854,6 @@ describe('MovieAssetManager rendering performance', () => {
         const manager = makeManager();
         manager.runtime.runtimeOptions = {fencing: true};
         manager.applyProjection = jest.fn();
-        manager.rerenderTargetModel = jest.fn();
         const target = makePatchableTarget(manager);
 
         manager.patchTarget(target);
@@ -2178,6 +2177,73 @@ describe('MovieAssetManager rendering performance', () => {
         expect(manager.buildingMaterials.get('wall').material.color.getHexString()).toBe('804020');
     });
 
+    test('frees the geometry of shapes that leave the cache', () => {
+        const manager = makeManager();
+        const target = makeTarget();
+        manager.queueModelSceneRender = jest.fn();
+        const renderWall = width => manager.renderBuildingPrimitive('wall', {
+            MATERIAL: 'brick', X1: 0, X2: width, Y1: 0, Y2: 10, Z1: 480, Z2: 480
+        }, target);
+
+        renderWall(1);
+        const {geometry, material} = manager.getTargetState(target).modelScene[0].sourceObject;
+        geometry.dispose = jest.fn();
+        material.dispose = jest.fn();
+        for (let width = 2; width <= 513; width++) renderWall(width);
+
+        expect(manager.buildingPrimitiveCache.size).toBe(512);
+        expect(geometry.dispose).toHaveBeenCalledTimes(1);
+        expect(material.dispose).not.toHaveBeenCalled();
+    });
+
+    test('forgets the materials, textures and shapes of the previous project', () => {
+        const manager = makeManager();
+        const texture = {dispose: jest.fn()};
+        manager.setBuildingMaterialColor('wall', 'albedo', '#804020');
+        manager.buildingTextures.set({}, {color: {promise: Promise.resolve(texture), texture}});
+        manager.getBuildingPrimitive('wall', {}, manager.getBuildingMaterialRecord('wall').material, 'wall');
+
+        manager.disposeBuildings();
+
+        expect(texture.dispose).toHaveBeenCalledTimes(1);
+        expect(manager.buildingTextures.size).toBe(0);
+        expect(manager.buildingPrimitiveCache.size).toBe(0);
+        expect(manager.getBuildingMaterialRecord('wall').albedo).toBe('#ff00ff');
+    });
+
+    test('a texture that fails to load is tried again by the next block', async () => {
+        const manager = makeManager();
+        const target = makeTarget();
+        const texture = {};
+        target.getCostumes = () => [{asset: {encodeDataURI: () => ''}, name: 'brick'}];
+        manager.getBuildingTexture = jest.fn()
+            .mockReturnValueOnce({promise: Promise.reject(new Error('broken')), texture: null})
+            .mockReturnValueOnce({promise: Promise.resolve(texture), texture});
+
+        await expect(manager.setBuildingMaterialTexture('wall', 'albedo', 'brick', target)).rejects.toThrow('broken');
+        manager.setBuildingMaterialTexture('wall', 'albedo', 'brick', target);
+
+        expect(manager.buildingMaterials.get('wall').material.map).toBe(texture);
+    });
+
+    test('a clone keeps the walls, floors and boxes of its sprite', () => {
+        const manager = makeManager();
+        const source = makeTarget();
+        const clone = {...makeTarget(), id: 'clone', isOriginal: false};
+        clone.sprite = {clones: [source, clone]};
+        manager.patchTarget = jest.fn();
+        manager.queueModelSceneRender = jest.fn();
+        manager.renderBuildingPrimitive('box', {MATERIAL: 'brick', X1: 0, X2: 10}, source);
+
+        manager.handleTargetCreated(clone);
+
+        const [item] = manager.getTargetState(source).modelScene;
+        const [cloned] = manager.getTargetState(clone).modelScene;
+        expect(cloned.sourceObject).toBe(item.sourceObject);
+        expect(cloned.transform).toEqual(item.transform);
+        expect(cloned.transform).not.toBe(item.transform);
+    });
+
     test('sets a one-based model animation frame without putting the VM into promise-wait mode', () => {
         const manager = makeManager();
         const target = makeTarget();
@@ -2311,7 +2377,6 @@ describe('MovieAssetManager rendering performance', () => {
         manager.clearModelScene(target);
 
         expect(manager.getTargetState(target).modelScene).toEqual([]);
-        expect(manager.getTargetState(target).modelAssetId).toBeNull();
     });
 
     test('renders every accumulated model through one shared 3D scene', async () => {
@@ -2436,15 +2501,15 @@ describe('MovieAssetManager rendering performance', () => {
         ], manager.camera, [480, 360], 2);
     });
 
-    test('rerenders model geometry when its world z position changes', () => {
+    test('projects a sprite again when its world z position changes', () => {
         const manager = makeManager();
         const target = makeTarget();
-        manager.rerenderTargetModel = jest.fn();
+        manager.applyProjection = jest.fn();
 
         manager.setTargetPosition(target, 12, -8, 240);
 
         expect(manager.getTargetState(target)).toMatchObject({worldX: 12, worldY: -8, worldZ: 240});
-        expect(manager.rerenderTargetModel).toHaveBeenCalledWith(target);
+        expect(manager.applyProjection).toHaveBeenCalledWith(target);
     });
 
     test('set FOV automatically assigns focal length for a 480 by 360 stage', () => {
@@ -2987,15 +3052,16 @@ describe('MovieAssetManager rendering performance', () => {
 
     test('frees the planes that the plane cache evicts', () => {
         const manager = makeManager();
-        const first = manager.getCachedObjectImagePlane('plane:0', {height: 1, width: 1}, 1, 1);
+        const createPicture = () => ({bitmap: {height: 1, width: 1}, height: 1, width: 1});
+        const first = manager.getCachedObjectImagePlane('plane:0', createPicture);
         const disposed = jest.fn();
         first.material[0].map.addEventListener('dispose', disposed);
 
         for (let index = 1; index < 256; index++) {
-            manager.getCachedObjectImagePlane(`plane:${index}`, {height: 1, width: 1}, 1, 1);
+            manager.getCachedObjectImagePlane(`plane:${index}`, createPicture);
         }
         expect(disposed).not.toHaveBeenCalled();
-        manager.getCachedObjectImagePlane('plane:256', {height: 1, width: 1}, 1, 1);
+        manager.getCachedObjectImagePlane('plane:256', createPicture);
 
         expect(disposed).toHaveBeenCalled();
         expect(manager.objectImagePlanes.size).toBe(256);
@@ -3425,9 +3491,12 @@ describe('MovieAssetManager rendering performance', () => {
             expect(context.lineWidth / resolution).toBe(thickness);
 
             manager.prepareShapeSceneItem(target, configuration);
-            expect(manager.getCachedObjectImagePlane).toHaveBeenCalledWith(
-                expect.any(String), canvas, canvas.width / resolution, canvas.height / resolution
-            );
+            const createPicture = manager.getCachedObjectImagePlane.mock.calls[0][1];
+            expect(createPicture()).toEqual({
+                bitmap: canvas,
+                height: canvas.height / resolution,
+                width: canvas.width / resolution
+            });
         } finally {
             global.document = originalDocument;
         }

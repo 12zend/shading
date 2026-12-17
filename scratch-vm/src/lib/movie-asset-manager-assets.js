@@ -9,6 +9,7 @@ import {
 } from './movie-asset-manager-constants';
 import {
     clamp,
+    cloneModelTransform,
     cloneScale,
     getCostumeAssetId,
     getExtension,
@@ -49,7 +50,6 @@ const MovieAssetManagerAssetMethods = {
                 if (restoreFencing) runtimeOptions.fencing = true;
             }
             this.applyProjection(target);
-            this.rerenderTargetModel(target);
             return result;
         };
         target.setVisible = visible => {
@@ -85,15 +85,10 @@ const MovieAssetManagerAssetMethods = {
                 state.scale = cloneScale(sourceState.scale);
                 state.rotationOrder = sourceState.rotationOrder;
                 state.ignoreCamera = sourceState.ignoreCamera;
-                state.modelAssetId = sourceState.modelAssetId;
                 state.modelFrame = sourceState.modelFrame;
                 state.modelScene = sourceState.modelScene.map(item => ({
-                    assetId: item.assetId,
-                    transform: {
-                        ...item.transform,
-                        rotation: {...item.transform.rotation},
-                        scale: cloneScale(item.transform.scale)
-                    }
+                    ...item,
+                    transform: cloneModelTransform(item.transform)
                 }));
                 if (sourceState.mode === 'model') {
                     state.requestedMode = 'model';
@@ -340,7 +335,6 @@ const MovieAssetManagerAssetMethods = {
                 state.modelScene.forEach(item => {
                     if (item.assetId === oldAssetId) item.assetId = asset.assetId;
                 });
-                if (state.modelAssetId === oldAssetId) state.modelAssetId = asset.assetId;
             }
             models[modelIndex] = model;
         }
@@ -390,7 +384,6 @@ const MovieAssetManagerAssetMethods = {
                 const nextScene = state.modelScene.filter(item => item.assetId !== removed.assetId);
                 if (nextScene.length !== state.modelScene.length) {
                     state.modelScene = nextScene;
-                    state.modelAssetId = nextScene.length ? nextScene[nextScene.length - 1].assetId : null;
                     if (state.mode === 'model') this.runWithoutWaiting(this.queueModelSceneRender(target));
                 }
             }

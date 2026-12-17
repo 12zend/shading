@@ -3,8 +3,7 @@ import {
     createBuildingPrimitive,
     loadBuildingTexture,
     makeBuildingMaterial,
-    projectPosition,
-    DEFAULT_FOCAL_LENGTH
+    projectPosition
 } from 'scratch-render/src/model-runtime';
 import {
     BITMAP_RESOLUTION
@@ -12,7 +11,9 @@ import {
 import {
     clamp,
     cloneCamera,
+    cloneModelTransform,
     cloneScale,
+    createDefaultCamera,
     getOriginalTarget
 } from './movie-asset-manager-utils';
 import {
@@ -20,6 +21,18 @@ import {
 } from './movie-depth-resource';
 
 const MAX_BUILDING_PRIMITIVES = 512;
+
+// The texture channels of a building material, and the Three.js property each one sets.
+const MATERIAL_MAPS = {
+    albedo: 'map',
+    displacement: 'displacementMap',
+    emission: 'emissiveMap',
+    normal: 'normalMap',
+    roughness: 'roughnessMap'
+};
+const MATERIAL_CHANNELS = Object.keys(MATERIAL_MAPS);
+// Magenta marks a material that no block has given a color.
+const DEFAULT_MATERIAL = {albedo: '#ff00ff', emission: '#000000', ior: 1.45, roughness: 1};
 
 const MovieAssetManagerModelMethods = {
     getModelTransform (target, state = this.getTargetState(target)) {
@@ -34,96 +47,83 @@ const MovieAssetManagerModelMethods = {
         };
     },
 
-    clearModelScene (target, render = true, requestedCamera = null) {
+    // Switch a sprite from what it shows to its 3D scene. The scene itself stays; callers add to it or replace it.
+    showModelScene (target) {
         const state = this.getTargetState(target);
         if (state.requestedMode !== 'model') state.renderVersion++;
-        state.modelAssetId = null;
-        state.modelScene = [];
         state.requestedMode = 'model';
-        state.textKey = null;
-        state.textKeyFamily = null;
-        state.textKeyFontName = null;
-        state.textKeyText = null;
-        state.projectionKey = null;
-        this.clearPendingVideoFrames(state);
+        state.shownText = null;
         state.textQueue.length = 0;
-        if (render) {
-            return requestedCamera ? this.queueModelSceneRender(target, requestedCamera) :
-                this.queueModelSceneRender(target);
-        }
-        return true;
+        this.clearPendingVideoFrames(state);
+        return state;
+    },
+
+    clearModelScene (target, render = true) {
+        const state = this.showModelScene(target);
+        state.modelScene = [];
+        state.projectionKey = null;
+        return render ? this.queueModelSceneRender(target) : true;
     },
 
     normalizeBuildingMaterialName (requestedName) {
         return String(requestedName || '').trim() || 'material';
     },
 
+    /**
+     * A material of the wall, floor and box blocks, created when a block names it first. For every channel of
+     * MATERIAL_CHANNELS it holds `<channel>Texture`, the costume asset that texture comes from and the load in
+     * progress.
+     * @param {string} requestedName Name in the blocks.
+     * @returns {object} The material's record.
+     */
     getBuildingMaterialRecord (requestedName) {
         const name = this.normalizeBuildingMaterialName(requestedName);
         let record = this.buildingMaterials.get(name);
         if (!record) {
             record = {
-                albedo: '#ff00ff',
-                albedoTexture: null,
-                albedoTexturePending: null,
-                albedoTextureSource: null,
-                displacementTexture: null,
-                displacementTexturePending: null,
-                displacementTextureSource: null,
-                emission: '#000000',
-                emissionTexture: null,
-                emissionTexturePending: null,
-                emissionTextureSource: null,
-                ior: 1.45,
+                ...DEFAULT_MATERIAL,
                 material: makeBuildingMaterial(),
                 name,
-                normalTexture: null,
-                normalTexturePending: null,
-                normalTextureSource: null,
-                roughness: 1,
-                roughnessTexture: null,
-                roughnessTexturePending: null,
-                roughnessTextureSource: null,
-                textureVersions: {
-                    albedo: 0,
-                    displacement: 0,
-                    emission: 0,
-                    normal: 0,
-                    roughness: 0
-                }
+                textureVersions: {}
             };
+            for (const channel of MATERIAL_CHANNELS) {
+                record.textureVersions[channel] = 0;
+                this.setBuildingTexture(record, channel, null);
+            }
             this.buildingMaterials.set(name, record);
         }
         return record;
     },
 
+    // Give a channel a texture (or none) and make a load still in progress for it have no effect.
+    setBuildingTexture (record, channel, texture, source = null) {
+        record[`${channel}Texture`] = texture;
+        record[`${channel}TextureSource`] = source;
+        record[`${channel}TexturePending`] = null;
+        record.textureVersions[channel]++;
+    },
+
     syncBuildingMaterial (record) {
         const material = record.material;
-        const mapsChanged = material.map !== record.albedoTexture ||
-            material.displacementMap !== record.displacementTexture ||
-            material.emissiveMap !== record.emissionTexture ||
-            material.normalMap !== record.normalTexture ||
-            material.roughnessMap !== record.roughnessTexture;
+        for (const channel of MATERIAL_CHANNELS) {
+            const map = MATERIAL_MAPS[channel];
+            const texture = record[`${channel}Texture`];
+            if (material[map] === texture) continue;
+            material[map] = texture;
+            material.needsUpdate = true;
+        }
         try {
             material.color.set(record.albedoTexture ? '#ffffff' : record.albedo);
         } catch (error) {
-            material.color.set('#ff00ff');
+            material.color.set(DEFAULT_MATERIAL.albedo);
         }
         try {
             material.emissive.set(record.emissionTexture ? '#ffffff' : record.emission);
         } catch (error) {
-            material.emissive.set('#000000');
+            material.emissive.set(DEFAULT_MATERIAL.emission);
         }
-        material.map = record.albedoTexture;
-        material.displacementMap = record.displacementTexture;
-        material.emissiveMap = record.emissionTexture;
-        material.normalMap = record.normalTexture;
         material.ior = record.ior;
         material.roughness = record.roughness;
-        material.roughnessMap = record.roughnessTexture;
-        if (mapsChanged) {
-            material.needsUpdate = true;
-        }
     },
 
     rerenderBuildingScenes () {
@@ -135,41 +135,34 @@ const MovieAssetManagerModelMethods = {
         }
     },
 
-    resetBuildingMaterial (record) {
-        record.albedo = '#ff00ff';
-        record.albedoTexture = null;
-        record.albedoTexturePending = null;
-        record.albedoTextureSource = null;
-        record.displacementTexture = null;
-        record.displacementTexturePending = null;
-        record.displacementTextureSource = null;
-        record.emission = '#000000';
-        record.emissionTexture = null;
-        record.emissionTexturePending = null;
-        record.emissionTextureSource = null;
-        record.normalTexture = null;
-        record.normalTexturePending = null;
-        record.normalTextureSource = null;
-        record.ior = 1.45;
-        record.roughness = 1;
-        record.roughnessTexture = null;
-        record.roughnessTexturePending = null;
-        record.roughnessTextureSource = null;
-        Object.keys(record.textureVersions).forEach(channel => record.textureVersions[channel]++);
-        this.syncBuildingMaterial(record);
-    },
-
     clearBuildingMaterials () {
         for (const record of this.buildingMaterials.values()) {
-            this.resetBuildingMaterial(record);
+            Object.assign(record, DEFAULT_MATERIAL);
+            for (const channel of MATERIAL_CHANNELS) this.setBuildingTexture(record, channel, null);
+            this.syncBuildingMaterial(record);
         }
         this.rerenderBuildingScenes();
     },
 
+    // Forget the materials, textures and shapes of the walls, floors and boxes, for opening another project.
+    disposeBuildings () {
+        for (const record of this.buildingMaterials.values()) {
+            for (const channel of MATERIAL_CHANNELS) record.textureVersions[channel]++;
+            record.material.dispose();
+        }
+        for (const byUsage of this.buildingTextures.values()) {
+            for (const {texture} of Object.values(byUsage)) {
+                if (texture) texture.dispose();
+            }
+        }
+        for (const primitive of this.buildingPrimitiveCache.values()) primitive.geometry.dispose();
+        this.buildingMaterials.clear();
+        this.buildingTextures.clear();
+        this.buildingPrimitiveCache.clear();
+    },
+
     addBuildingMaterial (requestedName) {
-        const name = this.normalizeBuildingMaterialName(requestedName);
-        if (this.buildingMaterials.has(name)) return;
-        this.getBuildingMaterialRecord(name);
+        this.getBuildingMaterialRecord(requestedName);
     },
 
     getBuildingPrimitive (type, args, material, materialName) {
@@ -208,21 +201,19 @@ const MovieAssetManagerModelMethods = {
         }, material);
         this.buildingPrimitiveCache.set(key, primitive);
         while (this.buildingPrimitiveCache.size > MAX_BUILDING_PRIMITIVES) {
-            this.buildingPrimitiveCache.delete(this.buildingPrimitiveCache.keys().next().value);
+            const [oldestKey, oldest] = this.buildingPrimitiveCache.entries().next().value;
+            this.buildingPrimitiveCache.delete(oldestKey);
+            // Frees the GPU copy; the material belongs to its record. Three.js uploads the geometry again if a scene
+            // still shows it.
+            oldest.geometry.dispose();
         }
         return primitive;
     },
 
     setBuildingMaterialColor (requestedName, channel, requestedColor) {
         const record = this.getBuildingMaterialRecord(requestedName);
-        const textureKey = `${channel}Texture`;
-        const pendingKey = `${channel}TexturePending`;
-        const sourceKey = `${channel}TextureSource`;
-        record[channel] = String(requestedColor || (channel === 'albedo' ? '#ff00ff' : '#000000'));
-        record[textureKey] = null;
-        record[pendingKey] = null;
-        record[sourceKey] = null;
-        record.textureVersions[channel]++;
+        record[channel] = String(requestedColor || DEFAULT_MATERIAL[channel]);
+        this.setBuildingTexture(record, channel, null);
         this.syncBuildingMaterial(record);
         this.rerenderBuildingScenes();
     },
@@ -266,78 +257,55 @@ const MovieAssetManagerModelMethods = {
         const record = this.getBuildingMaterialRecord(requestedName);
         const costume = this.getCostumeByName(target, requestedCostume);
         if (!costume || !costume.asset || typeof costume.asset.encodeDataURI !== 'function') return;
-        const textureKey = `${channel}Texture`;
-        const pendingKey = `${channel}TexturePending`;
-        const sourceKey = `${channel}TextureSource`;
         const source = costume.asset;
-        if (record[sourceKey] === source && record[textureKey]) return;
-        if (record[sourceKey] === source && record[pendingKey]) return record[pendingKey];
-        const cached = this.getBuildingTexture(costume, channel);
-        const version = ++record.textureVersions[channel];
-        record[sourceKey] = source;
-        if (cached.texture) {
-            record[textureKey] = cached.texture;
-            this.syncBuildingMaterial(record);
-            this.rerenderBuildingScenes();
+        if (record[`${channel}TextureSource`] === source) {
+            if (record[`${channel}TexturePending`]) return record[`${channel}TexturePending`];
             return;
         }
-        const pending = cached.promise.then(texture => {
-            if (record.textureVersions[channel] !== version || record[sourceKey] !== source) return;
-            record[textureKey] = texture;
+        const cached = this.getBuildingTexture(costume, channel);
+        const show = texture => {
+            this.setBuildingTexture(record, channel, texture, source);
             this.syncBuildingMaterial(record);
             this.rerenderBuildingScenes();
-        });
-        const clearPending = () => {
-            if (record[pendingKey] === pending) record[pendingKey] = null;
         };
-        record[pendingKey] = pending;
-        pending.then(clearPending, clearPending);
+        if (cached.texture) {
+            show(cached.texture);
+            return;
+        }
+        // The previous texture stays until the new one has loaded.
+        this.setBuildingTexture(record, channel, record[`${channel}Texture`], source);
+        const version = record.textureVersions[channel];
+        const isCurrent = () => record.textureVersions[channel] === version;
+        const pending = cached.promise.then(texture => {
+            if (isCurrent()) show(texture);
+        }, error => {
+            // The next block that asks for the texture tries again.
+            if (isCurrent()) this.setBuildingTexture(record, channel, record[`${channel}Texture`]);
+            throw error;
+        });
+        record[`${channel}TexturePending`] = pending;
         return pending;
     },
 
-    renderBuildingPrimitive (type, args, target, render = true, requestedCamera = null) {
+    renderBuildingPrimitive (type, args, target, render = true) {
         const record = this.getBuildingMaterialRecord(args.MATERIAL);
-        const sourceObject = this.getBuildingPrimitive(type, args, record.material, record.name);
-        const state = this.getTargetState(target);
-        if (state.requestedMode !== 'model') state.renderVersion++;
-        state.modelAssetId = null;
+        const state = this.showModelScene(target);
         state.modelScene.push({
-            materialName: record.name,
-            sourceObject,
+            sourceObject: this.getBuildingPrimitive(type, args, record.material, record.name),
             transform: this.getModelTransform(target, state)
         });
-        state.requestedMode = 'model';
-        this.clearPendingVideoFrames(state);
-        state.textQueue.length = 0;
-        if (render) {
-            return requestedCamera ? this.queueModelSceneRender(target, requestedCamera) :
-                this.queueModelSceneRender(target);
-        }
-        return true;
+        return render ? this.queueModelSceneRender(target) : true;
     },
 
-    renderModelToScene (target, requestedModel, render = true, requestedCamera = null) {
+    renderModelToScene (target, requestedModel, render = true) {
         const model = this.getModelByName(target, requestedModel);
         if (!model) return render ? Promise.resolve() : false;
-        const state = this.getTargetState(target);
-        if (state.requestedMode !== 'model') state.renderVersion++;
-        state.modelAssetId = model.assetId;
+        const state = this.showModelScene(target);
         state.modelScene.push({
             assetId: model.assetId,
             transform: this.getModelTransform(target, state)
         });
-        state.requestedMode = 'model';
-        state.textKey = null;
-        state.textKeyFamily = null;
-        state.textKeyFontName = null;
-        state.textKeyText = null;
-        this.clearPendingVideoFrames(state);
-        state.textQueue.length = 0;
-        if (render) {
-            return requestedCamera ? this.queueModelSceneRender(target, requestedCamera) :
-                this.queueModelSceneRender(target);
-        }
-        return true;
+        return render ? this.queueModelSceneRender(target) : true;
     },
 
     drawTarget (target) {
@@ -350,46 +318,32 @@ const MovieAssetManagerModelMethods = {
         if (drawing) drawing.drawTarget(target);
     },
 
-    replaceModelScene (target, requestedModel, requestedCamera = null) {
+    replaceModelScene (target, requestedModel) {
         const model = this.getModelByName(target, requestedModel);
         if (!model) return Promise.resolve();
-        const state = this.getTargetState(target);
-        if (state.requestedMode !== 'model') state.renderVersion++;
-        state.modelAssetId = model.assetId;
+        const state = this.showModelScene(target);
         state.modelScene = [{
             assetId: model.assetId,
             transform: this.getModelTransform(target, state)
         }];
-        state.requestedMode = 'model';
-        this.clearPendingVideoFrames(state);
-        state.textQueue.length = 0;
-        const render = requestedCamera ? this.queueModelSceneRender(target, requestedCamera) :
-            this.queueModelSceneRender(target);
-        return render;
+        return this.queueModelSceneRender(target) || Promise.resolve();
     },
 
-    setModelFrame (target, requestedFrame, render = true, requestedCamera = null) {
+    setModelFrame (target, requestedFrame, render = true) {
         const state = this.getTargetState(target);
         const frame = Number(requestedFrame);
         state.modelFrame = Number.isFinite(frame) ? Math.max(1, frame) : 1;
         if (state.requestedMode !== 'model' || !state.modelScene.length) {
             return render ? Promise.resolve() : false;
         }
-        if (render) {
-            const pending = requestedCamera ? this.queueModelSceneRender(target, requestedCamera) :
-                this.queueModelSceneRender(target);
-            return pending || Promise.resolve();
-        }
-        return true;
+        return render ? this.queueModelSceneRender(target) || Promise.resolve() : true;
     },
 
-    // Internal compatibility alias used by project restoration and older UI integrations.
-    switchModel (target, requestedModel) {
-        return this.replaceModelScene(target, requestedModel);
-    },
-
-    renderPreparedModelSource (target, renderArguments, mode = 'model', penOnly = false) {
+    // Draw scene items (see describeModelSceneItem) and show the result on the sprite.
+    renderModelSceneItems (target, items, camera, penOnly) {
         const state = this.getTargetState(target);
+        const renderArguments = [items, camera, this.getStageSize(), BITMAP_RESOLUTION];
+        if (Array.isArray(this.lights)) renderArguments.push(this.lights);
         const entry = this.runtime.renderer.renderMovieSource({
             kind: 'model',
             arguments: renderArguments,
@@ -398,10 +352,33 @@ const MovieAssetManagerModelMethods = {
         });
         state.skinId = entry.skinId;
         // The render submission already uploaded the color target. Bind it without a second upload.
-        this.applyBitmap(target, entry.bitmap, mode, null, penOnly, entry.resolution, entry.skinId);
+        this.applyBitmap(target, entry.bitmap, 'model', null, penOnly, entry.resolution, entry.skinId);
         state.sharedTextSkinId = null;
+        this.publishModelZBuffer(target, camera);
     },
 
+    getSceneItemModel (target, item) {
+        return this.getModels(target).find(model => model.assetId === item.assetId) || null;
+    },
+
+    // What the renderer needs to draw an item of a sprite's 3D scene whose object has loaded.
+    describeModelSceneItem (target, item, object) {
+        const model = item.sourceObject ? null : this.getSceneItemModel(target, item);
+        return {
+            animationName: model ? model.activeMotion : '',
+            frame: model ? this.getTargetState(target).modelFrame : 1,
+            sourceObject: object,
+            transform: cloneModelTransform(item.transform)
+        };
+    },
+
+    /**
+     * Draw a sprite's 3D scene: right away when all its models have loaded, otherwise once they have.
+     * @param {Target} target The sprite.
+     * @param {?object} requestedCamera The camera; null for the current one.
+     * @param {boolean} preservePenOnly Whether a sprite that only shows through the pen layer stays that way.
+     * @returns {?Promise} Resolves when a scene that was not ready is drawn. Scenes requested in the meantime share it.
+     */
     queueModelSceneRender (target, requestedCamera = null, preservePenOnly = false) {
         const state = this.getTargetState(target);
         const camera = requestedCamera || cloneCamera(this.getAppliedCamera());
@@ -409,38 +386,15 @@ const MovieAssetManagerModelMethods = {
         state.modelRenderCamera = camera;
         state.modelRenderVersion++;
 
-        const readyItems = state.modelScene.map(item => {
-            if (item.sourceObject) {
-                return {
-                    animationName: '',
-                    frame: 1,
-                    sourceObject: item.sourceObject,
-                    transform: {
-                        ...item.transform,
-                        rotation: {...item.transform.rotation},
-                        scale: cloneScale(item.transform.scale)
-                    }
-                };
-            }
-            const model = this.getModels(target).find(candidate => candidate.assetId === item.assetId);
-            const record = model && this.modelObjects.get(model.assetId);
-            if (!record || !record.object) return null;
-            return {
-                animationName: model.activeMotion,
-                frame: state.modelFrame,
-                sourceObject: record.object,
-                transform: {
-                    ...item.transform,
-                    rotation: {...item.transform.rotation},
-                    scale: cloneScale(item.transform.scale)
-                }
-            };
+        const readyObjects = state.modelScene.map(item => {
+            if (item.sourceObject) return item.sourceObject;
+            const record = this.getSceneItemModel(target, item) && this.modelObjects.get(item.assetId);
+            return (record && record.object) || null;
         });
-        if (readyItems.length && readyItems.every(Boolean) && state.requestedMode === 'model') {
-            const renderArguments = [readyItems, camera, this.getStageSize(), BITMAP_RESOLUTION];
-            if (Array.isArray(this.lights)) renderArguments.push(this.lights);
-            this.renderPreparedModelSource(target, renderArguments, 'model', penOnly);
-            this.publishModelZBuffer(target, camera);
+        if (readyObjects.length && readyObjects.every(Boolean) && state.requestedMode === 'model') {
+            this.renderModelSceneItems(target, state.modelScene.map(
+                (item, index) => this.describeModelSceneItem(target, item, readyObjects[index])
+            ), camera, penOnly);
             // The scene is already installed. Do not wait for an older queued clear/render request here, or
             // consecutive render-model blocks would expose an empty pen frame between them.
             return;
@@ -450,45 +404,17 @@ const MovieAssetManagerModelMethods = {
         const renderPromise = Promise.resolve().then(async () => {
             while (this.targetStates.get(target.id) === state) {
                 const version = state.modelRenderVersion;
-                const renderCamera = state.modelRenderCamera || camera;
-                const sceneItems = state.modelScene.map(item => ({
-                    assetId: item.assetId,
-                    sourceObject: item.sourceObject,
-                    transform: {
-                        ...item.transform,
-                        rotation: {...item.transform.rotation},
-                        scale: cloneScale(item.transform.scale)
-                    }
-                }));
-                const loadedItems = await Promise.all(sceneItems.map(async item => {
-                    if (item.sourceObject) {
-                        return {
-                            animationName: '',
-                            frame: 1,
-                            sourceObject: item.sourceObject,
-                            transform: item.transform
-                        };
-                    }
-                    const model = this.getModels(target).find(candidate => candidate.assetId === item.assetId);
-                    if (!model) return null;
-                    return {
-                        animationName: model.activeMotion,
-                        frame: state.modelFrame,
-                        sourceObject: await this.getModelObject(model),
-                        transform: item.transform
-                    };
+                const scene = state.modelScene.slice();
+                const objects = await Promise.all(scene.map(item => {
+                    if (item.sourceObject) return item.sourceObject;
+                    const model = this.getSceneItemModel(target, item);
+                    return model ? this.getModelObject(model) : null;
                 }));
                 if (this.targetStates.get(target.id) !== state || state.requestedMode !== 'model') return;
                 if (state.modelRenderVersion !== version) continue;
-                const renderArguments = [
-                    loadedItems.filter(Boolean),
-                    renderCamera,
-                    this.getStageSize(),
-                    BITMAP_RESOLUTION
-                ];
-                if (Array.isArray(this.lights)) renderArguments.push(this.lights);
-                this.renderPreparedModelSource(target, renderArguments, 'model', penOnly);
-                this.publishModelZBuffer(target, renderCamera);
+                this.renderModelSceneItems(target, scene.map((item, index) => (
+                    objects[index] ? this.describeModelSceneItem(target, item, objects[index]) : null
+                )).filter(Boolean), state.modelRenderCamera, penOnly);
                 return;
             }
         });
@@ -552,12 +478,7 @@ const MovieAssetManagerModelMethods = {
     publishFlatZBuffer (target, requestedCamera = null) {
         if (!target) return;
         const state = this.getTargetState(target);
-        const camera = requestedCamera || this.getAppliedCamera() || {
-            focalLength: DEFAULT_FOCAL_LENGTH,
-            position: {x: 0, y: 0, z: 0},
-            rotation: {x: 0, y: 0, z: 0},
-            rotationOrder: 'XYZ'
-        };
+        const camera = requestedCamera || this.getAppliedCamera() || createDefaultCamera();
         const depth = state.ignoreCamera ? state.worldZ : projectPosition({
             x: state.worldX,
             y: state.worldY,
@@ -577,23 +498,6 @@ const MovieAssetManagerModelMethods = {
         });
         state.depthResource = published;
         return published;
-    },
-
-    queueModelRender (target, model) {
-        const state = this.getTargetState(target);
-        if (state.requestedMode !== 'model') state.renderVersion++;
-        state.modelAssetId = model.assetId;
-        state.modelScene = [{
-            assetId: model.assetId,
-            transform: this.getModelTransform(target, state)
-        }];
-        state.requestedMode = 'model';
-        this.clearPendingVideoFrames(state);
-        return this.queueModelSceneRender(target) || Promise.resolve();
-    },
-
-    renderModel (target, model) {
-        return this.queueModelRender(target, model);
     },
 
     async renderModelPreview (model, canvas, rotation = {x: -15, y: 30, z: 0}) {

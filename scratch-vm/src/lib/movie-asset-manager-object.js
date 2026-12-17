@@ -11,6 +11,7 @@ import {
     cloneCamera,
     cloneScale,
     clamp,
+    createDefaultCamera,
     isWithinTimeWindow,
     loadVideoElement,
     once,
@@ -82,16 +83,33 @@ const getVectorRaster = (texture, width, height) => {
     return canvas;
 };
 
+// A canvas that a shape or text was drawn on, with its size in stage units.
+const describeGeneratedPicture = bitmap => {
+    const resolution = Math.max(0.001, toNumber(bitmap.movieBitmapResolution, BITMAP_RESOLUTION));
+    return {bitmap, height: bitmap.height / resolution, width: bitmap.width / resolution};
+};
+
 const MovieAssetManagerObjectMethods = {
-    getCachedObjectImagePlane (key, bitmap, width, height, rotationCenter) {
-        const cached = this.objectImagePlanes.get(key);
-        if (cached) {
-            // Map insertion order is the LRU order. Reusing the plane also reuses its GPU texture and geometry.
+    /**
+     * The plane a picture is drawn on in an Objects scene, made once per picture. Reusing a plane also reuses its GPU
+     * texture and geometry.
+     * @param {string} key Identifies the picture.
+     * @param {Function} createPicture Returns {bitmap, height, rotationCenter, width} in stage units, or null.
+     * @returns {?THREE.Mesh} The plane, or null without a picture.
+     */
+    getCachedObjectImagePlane (key, createPicture) {
+        let plane = this.objectImagePlanes.get(key);
+        if (plane) {
+            // Map insertion order is the LRU order.
             this.objectImagePlanes.delete(key);
-            this.objectImagePlanes.set(key, cached);
-            return cached;
+            this.objectImagePlanes.set(key, plane);
+            return plane;
         }
-        const plane = createImagePlane(bitmap, width, height, rotationCenter, {mipmaps: true});
+        const picture = createPicture();
+        if (!picture) return null;
+        plane = createImagePlane(
+            picture.bitmap, picture.width, picture.height, picture.rotationCenter, {mipmaps: true}
+        );
         this.objectImagePlanes.set(key, plane);
         while (this.objectImagePlanes.size > MAX_OBJECT_IMAGE_PLANES) {
             const [oldestKey, oldestPlane] = this.objectImagePlanes.entries().next().value;
@@ -247,19 +265,12 @@ const MovieAssetManagerObjectMethods = {
             return null;
         }
         const cacheKey = `shape:${getShapeBitmapCacheKey(configuration)}`;
-        let sourceObject = this.objectImagePlanes.get(cacheKey);
-        if (!sourceObject) {
+        const sourceObject = this.getCachedObjectImagePlane(cacheKey, () => {
             const bitmap = configuration.shape === 'line' ?
                 createLineBitmap(configuration) : createShapeBitmap(configuration);
-            if (!bitmap) return null;
-            const bitmapResolution = Math.max(0.001, toNumber(bitmap.movieBitmapResolution, BITMAP_RESOLUTION));
-            sourceObject = this.getCachedObjectImagePlane(
-                cacheKey,
-                bitmap,
-                bitmap.width / bitmapResolution,
-                bitmap.height / bitmapResolution
-            );
-        }
+            return bitmap && describeGeneratedPicture(bitmap);
+        });
+        if (!sourceObject) return null;
         return {
             item: {
                 animationName: '',
@@ -269,6 +280,82 @@ const MovieAssetManagerObjectMethods = {
             },
             resource: sourceObject,
             ownsResource: false
+        };
+    },
+
+    // Each prepare...Plane function returns {plane, owned}: an owned plane is released after the scene is drawn. They
+    // return null when there is nothing to draw.
+    async prepareCostumePlane (target, source, configuration) {
+        const costume = this.getCostumeForObjectDraw(target, source, configuration.asset, configuration.frame);
+        if (!costume || !costume.asset || typeof costume.asset.encodeDataURI !== 'function') return null;
+        const cached = this.getBuildingTexture(costume, 'albedo');
+        const texture = cached.texture || await cached.promise;
+        const resolution = Math.max(1, toNumber(costume.bitmapResolution, 1));
+        const image = texture.image || {};
+        const width = costume.size ? toNumber(costume.size[0]) / resolution :
+            toNumber(image.naturalWidth || image.width, 1) / resolution;
+        const height = costume.size ? toNumber(costume.size[1]) / resolution :
+            toNumber(image.naturalHeight || image.height, 1) / resolution;
+        // SVG skins compensate their stored rotation center for a non-zero viewBox origin. Do the same
+        // synchronously here instead of reading the renderer skin, whose async image load may not be done yet.
+        const viewBoxOrigin = getSvgViewBoxOrigin(costume) || {x: 0, y: 0};
+        const rotationCenter = {
+            x: (toNumber(costume.rotationCenterX, (width * resolution) / 2) / resolution) - viewBoxOrigin.x,
+            y: (toNumber(costume.rotationCenterY, (height * resolution) / 2) / resolution) - viewBoxOrigin.y
+        };
+        const key = `costume:${costume.assetId || costume.name}:${width}:${height}:` +
+            `${rotationCenter.x}:${rotationCenter.y}`;
+        return {
+            owned: false,
+            plane: this.getCachedObjectImagePlane(key, () => ({
+                bitmap: isSvgCostume(costume) ? getVectorRaster(texture, width, height) : texture,
+                height,
+                rotationCenter,
+                width
+            }))
+        };
+    },
+
+    // frameBitmaps holds the frames of the scene being drawn, so a frame drawn twice is decoded once.
+    async prepareVideoPlane (target, configuration, frameBitmaps) {
+        const video = this.getVideoByName(target, configuration.asset);
+        if (!video) return null;
+        const state = this.getTargetState(target);
+        const frame = this.getVideoFrameNumber(video, configuration.frame);
+        const frameKey = `${video.assetId}:${frame}`;
+        let frameBitmap = frameBitmaps && frameBitmaps.get(frameKey);
+        if (!frameBitmap) {
+            const element = await this.decodeObjectVideoFrame(state, video, frame);
+            frameBitmap = await this.snapshotVideoFrame(element);
+            if (frameBitmaps) frameBitmaps.set(frameKey, frameBitmap);
+        }
+        if (!frameBitmap.plane) {
+            const {bitmap} = frameBitmap;
+            const element = state.objectVideo || {};
+            frameBitmap.plane = createImagePlane(
+                bitmap,
+                Number(video.width || element.videoWidth || bitmap.width || 1) / BITMAP_RESOLUTION,
+                Number(video.height || element.videoHeight || bitmap.height || 1) / BITMAP_RESOLUTION
+            );
+        }
+        return {owned: !frameBitmaps, plane: frameBitmap.plane};
+    },
+
+    async prepareTextPlane (configuration) {
+        const font = this.getFont(configuration.asset);
+        const fontLoad = this.ensureFontLoaded(font.name);
+        if (fontLoad) await fontLoad;
+        const text = String(configuration.text);
+        const italic = MovieTextSource.normalizeTextItalic(configuration.italic);
+        const color = MovieTextSource.normalizeTextColor(configuration.color);
+        const canvasKey = MovieTextSource.getTextCacheKey(font, text, italic, color);
+        return {
+            owned: false,
+            plane: this.getCachedObjectImagePlane(`text:${canvasKey}`, () => describeGeneratedPicture(
+                MovieSourceRenderer.forRenderer(this.runtime.renderer).text.createTextCanvas(
+                    font, text, canvasKey, italic, color
+                )
+            ))
         };
     },
 
@@ -293,120 +380,24 @@ const MovieAssetManagerObjectMethods = {
             };
         }
 
-        let bitmap;
-        let logicalWidth;
-        let logicalHeight;
-        let rotationCenter;
-        let planeCacheKey = null;
-        let videoFrameResource = null;
+        let prepared = null;
         if (source === 'costume' || source === COSTUME_GROUP_SOURCE) {
-            const costume = this.getCostumeForObjectDraw(
-                target,
-                source,
-                configuration.asset,
-                configuration.frame
-            );
-            if (!costume || !costume.asset || typeof costume.asset.encodeDataURI !== 'function') return null;
-            const cached = this.getBuildingTexture(costume, 'albedo');
-            const texture = cached.texture || await cached.promise;
-            const resolution = Math.max(1, toNumber(costume.bitmapResolution, 1));
-            const image = texture.image || {};
-            logicalWidth = costume.size ? toNumber(costume.size[0]) / resolution :
-                toNumber(image.naturalWidth || image.width, 1) / resolution;
-            logicalHeight = costume.size ? toNumber(costume.size[1]) / resolution :
-                toNumber(image.naturalHeight || image.height, 1) / resolution;
-            // SVG skins compensate their stored rotation center for a non-zero viewBox origin. Do the same
-            // synchronously here instead of reading the renderer skin, whose async image load may not be done yet.
-            const viewBoxOrigin = getSvgViewBoxOrigin(costume);
-            rotationCenter = {
-                x: (toNumber(costume.rotationCenterX, (logicalWidth * resolution) / 2) / resolution) -
-                    (viewBoxOrigin ? viewBoxOrigin.x : 0),
-                y: (toNumber(costume.rotationCenterY, (logicalHeight * resolution) / 2) / resolution) -
-                    (viewBoxOrigin ? viewBoxOrigin.y : 0)
-            };
-            bitmap = isSvgCostume(costume) ? getVectorRaster(texture, logicalWidth, logicalHeight) : texture;
-            planeCacheKey = `costume:${costume.assetId || costume.name}:${logicalWidth}:${logicalHeight}:` +
-                `${rotationCenter.x}:${rotationCenter.y}`;
+            prepared = await this.prepareCostumePlane(target, source, configuration);
         } else if (source === 'video') {
-            const video = this.getVideoByName(target, configuration.asset);
-            if (!video) return null;
-            const state = this.getTargetState(target);
-            const frame = this.getVideoFrameNumber(video, configuration.frame);
-            const frameKey = `${video.assetId}:${frame}`;
-            const cachedFrame = videoFrameBitmaps && videoFrameBitmaps.get(frameKey);
-            if (cachedFrame) {
-                videoFrameResource = cachedFrame;
-                bitmap = cachedFrame.bitmap;
-            } else {
-                const element = await this.decodeObjectVideoFrame(state, video, frame);
-                const frameBitmap = await this.snapshotVideoFrame(element);
-                bitmap = frameBitmap.bitmap;
-                videoFrameResource = frameBitmap;
-                if (videoFrameBitmaps) videoFrameBitmaps.set(frameKey, frameBitmap);
-            }
-            const videoElement = state.objectVideo || {};
-            const sourceWidth = Number(video.width || videoElement.videoWidth || bitmap.width || 1);
-            const sourceHeight = Number(video.height || videoElement.videoHeight || bitmap.height || 1);
-            logicalWidth = sourceWidth / BITMAP_RESOLUTION;
-            logicalHeight = sourceHeight / BITMAP_RESOLUTION;
+            prepared = await this.prepareVideoPlane(target, configuration, videoFrameBitmaps);
         } else if (source === 'text') {
-            const font = this.getFont(configuration.asset);
-            const fontLoad = this.ensureFontLoaded(font.name);
-            if (fontLoad) await fontLoad;
-            const text = typeof configuration.text === 'string' ?
-                configuration.text : String(configuration.text);
-            const italic = MovieTextSource.normalizeTextItalic(configuration.italic);
-            const color = MovieTextSource.normalizeTextColor(configuration.color);
-            const canvasKey = MovieTextSource.getTextCacheKey(font, text, italic, color);
-            planeCacheKey = `text:${canvasKey}`;
-            // Reuse the cached plane without allocating a canvas when the same text was drawn before.
-            // getCachedObjectImagePlane would create the canvas-backed plane on miss, so check first.
-            const hitPlane = this.objectImagePlanes.get(planeCacheKey);
-            if (hitPlane) {
-                this.objectImagePlanes.delete(planeCacheKey);
-                this.objectImagePlanes.set(planeCacheKey, hitPlane);
-                return {
-                    item: {
-                        animationName: '',
-                        frame: 1,
-                        sourceObject: hitPlane,
-                        transform: this.getObjectSceneTransform(target, configuration, true)
-                    },
-                    resource: hitPlane,
-                    ownsResource: false
-                };
-            }
-            bitmap = MovieSourceRenderer.forRenderer(this.runtime.renderer).text.createTextCanvas(
-                font, text, canvasKey, italic, color
-            );
-            const bitmapResolution = Math.max(
-                0.001,
-                toNumber(bitmap.movieBitmapResolution, BITMAP_RESOLUTION)
-            );
-            logicalWidth = bitmap.width / bitmapResolution;
-            logicalHeight = bitmap.height / bitmapResolution;
-        } else {
-            return null;
+            prepared = await this.prepareTextPlane(configuration);
         }
-
-        const cachedVideoPlane = videoFrameResource && videoFrameResource.plane;
-        const sourceObject = cachedVideoPlane || (planeCacheKey ? this.getCachedObjectImagePlane(
-            planeCacheKey,
-            bitmap,
-            logicalWidth,
-            logicalHeight,
-            rotationCenter
-        ) : createImagePlane(bitmap, logicalWidth, logicalHeight, rotationCenter));
-        if (videoFrameResource && videoFrameBitmaps) videoFrameResource.plane = sourceObject;
+        if (!prepared) return null;
         return {
             item: {
                 animationName: '',
                 frame: 1,
-                sourceObject,
+                sourceObject: prepared.plane,
                 transform: this.getObjectSceneTransform(target, configuration, true)
             },
-            resource: sourceObject,
-            ownsResource: !planeCacheKey && !(videoFrameResource && videoFrameBitmaps)
+            resource: prepared.plane,
+            ownsResource: prepared.owned
         };
     },
 
@@ -485,13 +476,9 @@ const MovieAssetManagerObjectMethods = {
         state.requestedMode = source;
         this.clearPendingVideoFrames(state);
         state.textQueue.length = 0;
-        state.textKey = null;
-        state.textKeyFamily = null;
-        state.textKeyFontName = null;
-        state.textKeyText = null;
+        state.shownText = null;
         state.modelRenderVersion++;
         state.modelScene = [];
-        state.modelAssetId = null;
         state.projectionKey = null;
     },
 
@@ -501,9 +488,6 @@ const MovieAssetManagerObjectMethods = {
         const image = state.objectSource;
         if (!image) return;
         const renderer = this.runtime.renderer;
-        const camera = requestedCamera || this.getAppliedCamera() || {
-            focalLength: 480, position: {x: 0, y: 0, z: 0}, rotation: {x: 0, y: 0, z: 0}, rotationOrder: 'XYZ'
-        };
         const drawable = renderer._allDrawables[target.drawableID];
         const uniforms = drawable ? {...drawable.getUniforms()} : {};
         const scale = typeof target._getRenderedDirectionAndScale === 'function' ?
@@ -513,18 +497,14 @@ const MovieAssetManagerObjectMethods = {
                 -image.size[0], 0, 0, 0, 0, -image.size[1], 0, 0, 0, 0, 1, 0, 0, 0, 0, 1
             ]);
         } else {
-            const view = state.ignoreCamera ? {
-                focalLength: 480,
-                position: {x: 0, y: 0, z: 0},
-                rotation: {x: 0, y: 0, z: 0},
-                rotationOrder: 'XYZ'
-            } : camera;
+            const camera = (!state.ignoreCamera && (requestedCamera || this.getAppliedCamera())) ||
+                createDefaultCamera();
             uniforms.u_modelMatrix = spritePlaneMatrix({
-                position: {x: state.worldX, y: state.worldY, z: state.ignoreCamera ? 480 : state.worldZ},
+                position: {x: state.worldX, y: state.worldY, z: state.ignoreCamera ? DEFAULT_DEPTH : state.worldZ},
                 rotation: state.rotation,
                 rotationOrder: state.rotationOrder,
                 scale: state.scale
-            }, view, image.size, image.rotationCenter, scale);
+            }, camera, image.size, image.rotationCenter, scale);
         }
         const bufferId = renderer.getMovieBufferId();
         if (bufferId >= 0) {
@@ -533,7 +513,7 @@ const MovieAssetManagerObjectMethods = {
         }
         state.penOnly = true;
         renderer.updateDrawableVisible(target.drawableID, false);
-        if (source !== 'model') this.publishFlatZBuffer(target, camera);
+        if (source !== 'model') this.publishFlatZBuffer(target, requestedCamera);
     },
 
     /**
