@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types';
 import React from 'react';
 import classNames from 'classnames';
-import {localize} from '../../lib/movie-block-l10n';
+import {localize} from '../../../scratch-vm/src/lib/movie-block-l10n';
 import styles from './plugins-tab.css';
 
 const STATE_TEXT = {

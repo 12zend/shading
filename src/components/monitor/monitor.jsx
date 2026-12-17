@@ -145,6 +145,8 @@ MonitorComponent.propTypes = {
     componentRef: PropTypes.func.isRequired,
     draggable: PropTypes.bool.isRequired,
     id: PropTypes.string.isRequired,
+    // Passed on to the monitor of the current mode with the other props.
+    // eslint-disable-next-line react/no-unused-prop-types
     label: PropTypes.string.isRequired,
     mode: PropTypes.oneOf(monitorModes),
     opcode: PropTypes.string.isRequired,

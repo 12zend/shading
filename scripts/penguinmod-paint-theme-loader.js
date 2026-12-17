@@ -1,5 +1,3 @@
-'use strict';
-
 const postcss = require('postcss');
 
 // PenguinMod Paint hard-codes its cyan brand color in CSS. Reconnect those
@@ -20,15 +18,15 @@ const rebrandPenguinModPaint = (source, resourcePath = '') => {
     }
 
     return source
-    .replace(
-        '$motion-primary: hsla(194, 100%, 50%);',
-        '$motion-primary: var(--paint-looks-secondary, #855CD6);')
-    .replace(
-        '$motion-tertiary: #007da3;',
-        '$motion-tertiary: var(--paint-looks-secondary, #774DCB);')
-    .replace(
-        '$motion-transparent: hsla(194, 100%, 50%, 0.35);',
-        '$motion-transparent: var(--paint-looks-transparent, hsla(260, 60%, 60%, 0.35));')
+        .replace(
+            '$motion-primary: hsla(194, 100%, 50%);',
+            '$motion-primary: var(--paint-looks-secondary, #855CD6);')
+        .replace(
+            '$motion-tertiary: #007da3;',
+            '$motion-tertiary: var(--paint-looks-secondary, #774DCB);')
+        .replace(
+            '$motion-transparent: hsla(194, 100%, 50%, 0.35);',
+            '$motion-transparent: var(--paint-looks-transparent, hsla(260, 60%, 60%, 0.35));')
         .replace(/#007da3/gi, 'var(--looks-secondary-dark, #774DCB)')
         .replace(/#00c3ff/gi, 'var(--paint-looks-secondary, #855CD6)')
         .replace(/hsla\(194, 100%, 50%, 1\)/g, 'var(--paint-looks-secondary, #855CD6)')

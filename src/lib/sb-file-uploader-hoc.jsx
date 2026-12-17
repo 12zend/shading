@@ -12,10 +12,10 @@ import {
     PROJECT_FILE_EXTENSION,
     readProjectFileVersion
 } from './project-file';
-import {UnsupportedProjectFormatError} from './project-format';
+import {UnsupportedProjectFormatError} from '../../scratch-vm/src/lib/project-format';
 import {CURRENT_ENGINE_VERSION, findEngineForVersion} from './engine-versions';
 import {openInEngine} from './engine-handoff';
-import {localize} from './movie-block-l10n';
+import {localize} from '../../scratch-vm/src/lib/movie-block-l10n';
 
 // Resolved by openInMatchingEngine() when the file went to another engine and this page is navigating away.
 const OPENED_IN_OTHER_ENGINE = 'opened-in-other-engine';

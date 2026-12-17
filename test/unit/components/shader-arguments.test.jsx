@@ -4,7 +4,7 @@
 import React from 'react';
 import {mountWithIntl} from '../../helpers/intl-helpers.jsx';
 import {ShaderArguments} from '../../../src/components/shader-editor/shader-arguments.jsx';
-import {inferShaderInputs} from '../../../src/lib/pen-fx/shader-uniforms';
+import {inferShaderInputs} from '../../../scratch-vm/src/lib/pen-fx/shader-uniforms';
 
 const source = [
     'uniform vec3 u_tint;',

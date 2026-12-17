@@ -7,7 +7,7 @@
  * [start, end) the sound plays from offset (time - start) × speed. Blocks whose values come from reporters
  * cannot be placed statically and are left out.
  */
-import {SOUND_SOURCE, decodeDrawAsset} from './object-blocks';
+import {SOUND_SOURCE, decodeDrawAsset} from '../../scratch-vm/src/lib/object-blocks';
 
 const SOURCE_PEAKS_PER_SECOND = 200;
 const MAX_TIMELINE_BUCKETS = 20000;

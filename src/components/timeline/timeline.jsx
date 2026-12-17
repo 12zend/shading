@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import React from 'react';
 import VM from 'scratch-vm';
 
-import installMovieAssetManager from '../../lib/movie-asset-manager';
+import installMovieAssetManager from '../../../scratch-vm/src/lib/movie-asset-manager';
 import formatTime from '../../lib/timecode';
 import {beginTimelineTimeInput, isEditingTimelineTimeInput} from '../../lib/timeline-time-input';
 import {getWaveformPath, subscribeTimelineWaveform} from '../../lib/timeline-waveform';
@@ -259,10 +259,10 @@ class Timeline extends React.Component {
         }
 
         const editAction = {
-            ArrowLeft: () => this.handleStepSeconds(event.shiftKey ? -1 : 0, -1),
-            ArrowDown: () => this.handleStepSeconds(event.shiftKey ? -1 : 0, -1),
-            ArrowRight: () => this.handleStepSeconds(event.shiftKey ? 1 : 0, 1),
-            ArrowUp: () => this.handleStepSeconds(event.shiftKey ? 1 : 0, 1),
+            'ArrowLeft': () => this.handleStepSeconds(event.shiftKey ? -1 : 0, -1),
+            'ArrowDown': () => this.handleStepSeconds(event.shiftKey ? -1 : 0, -1),
+            'ArrowRight': () => this.handleStepSeconds(event.shiftKey ? 1 : 0, 1),
+            'ArrowUp': () => this.handleStepSeconds(event.shiftKey ? 1 : 0, 1),
             ',': () => this.handleStepFrame(-1),
             '<': () => this.handleStepFrame(-1),
             '.': () => this.handleStepFrame(1),
@@ -994,7 +994,11 @@ class Timeline extends React.Component {
                                             })}
                                             key={time}
                                             style={{left: `${time * this.state.pixelsPerSecond}px`}}
-                                            title={[label, 'Click to select and seek', '[ / ] jumps between keyframes'].join(' · ')}
+                                            title={[
+                                                label,
+                                                'Click to select and seek',
+                                                '[ / ] jumps between keyframes'
+                                            ].join(' · ')}
                                             type="button"
                                             value={time}
                                             onClick={this.handleKeyframeClick}

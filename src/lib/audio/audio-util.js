@@ -104,7 +104,7 @@ const updateSoundBuffer = (vm, soundIndex, audioBuffer, soundEncoding, dataForma
  * @returns {SoundBuffer} Downsampled buffer with half the sample rate
  */
 const downsampleIfNeeded = (buffer, resampler) => {
-    const {samples, channelData, sampleRate} = buffer;
+    const {samples, channelData} = buffer;
     const channels = channelData || [samples];
     const encodedByteLength = channels.reduce((length, channel) => length + channel.length, 0) * 2;
     // Resolve immediately if already within byte limit

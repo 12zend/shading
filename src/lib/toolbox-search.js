@@ -1,4 +1,4 @@
-import {localize} from './movie-block-l10n';
+import {localize} from '../../scratch-vm/src/lib/movie-block-l10n';
 
 // The button at the top of each category that opens its search box.
 const CATEGORY_SEARCH_CALLBACK = 'SHADING_CATEGORY_SEARCH';

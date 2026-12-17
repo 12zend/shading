@@ -10,7 +10,7 @@ import PenFXCustomShaderManager, {
     CUSTOM_SHADER_FORMAT,
     CUSTOM_SHADER_VERSION,
     opcodeFor
-} from '../../../src/lib/pen-fx/custom-shaders';
+} from '../../../scratch-vm/src/lib/pen-fx/custom-shaders';
 import {buildProject, createHarness} from '../../helpers/movie-determinism';
 
 const LEGACY_SCOPES = [{type: 'scale', scale: 0.5, legacy: true}, {type: 'offset', offset: 1, legacy: true}];

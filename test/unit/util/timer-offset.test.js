@@ -1,5 +1,5 @@
 import compilerCompatBlocks from 'scratch-vm/src/compiler/compat-blocks';
-import installTimerOffset, {OPCODE} from '../../../src/lib/timer-offset';
+import installTimerOffset, {OPCODE} from '../../../scratch-vm/src/lib/timer-offset';
 
 const makeClock = () => ({
     _paused: false,

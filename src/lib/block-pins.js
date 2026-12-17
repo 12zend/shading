@@ -1,4 +1,4 @@
-import {localize} from './movie-block-l10n';
+import {localize} from '../../scratch-vm/src/lib/movie-block-l10n';
 
 // Pinned blocks are kept per browser, like the palette layout, and shown in a category above all others.
 const BLOCK_PINS_STORAGE_KEY = 'shading:pinned-blocks';

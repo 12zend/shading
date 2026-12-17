@@ -3,8 +3,8 @@ import LazyScratchBlocks from './tw-lazy-scratch-blocks';
 import installBlockNumberScrubbing from './block-number-scrubbing';
 import {installBlockTimeInputPreview} from './block-time-input-preview';
 import installObjectBlockDefinitions from './object-blocks-ui';
-import installListBlocks from './list-blocks';
-import {localize} from './movie-block-l10n';
+import installListBlocks from '../../scratch-vm/src/lib/list-blocks';
+import {localize} from '../../scratch-vm/src/lib/movie-block-l10n';
 
 /**
  * Connect scratch blocks with the vm
@@ -676,6 +676,14 @@ export default function (vm, locale = 'en') {
     ScratchBlocks.Blocks.looks_renderfloor = buildingPrimitiveBlock('floor');
     ScratchBlocks.Blocks.looks_renderbox = buildingPrimitiveBlock('box');
 
+    const looksStatement = (message0, args0, inputsInline = true) => ({
+        message0,
+        args0,
+        inputsInline,
+        category: ScratchBlocks.Categories.looks,
+        extensions: ['colours_looks', 'shape_statement']
+    });
+
     ScratchBlocks.Blocks.looks_addmaterial = {
         init: function () {
             this.jsonInit(looksStatement('add material %1', [
@@ -836,14 +844,6 @@ export default function (vm, locale = 'en') {
             });
         }
     };
-
-    const looksStatement = (message0, args0, inputsInline = true) => ({
-        message0,
-        args0,
-        inputsInline,
-        category: ScratchBlocks.Categories.looks,
-        extensions: ['colours_looks', 'shape_statement']
-    });
 
     const effectName = (id, fallback) => ScratchBlocks.ScratchMsgs.translate(id, fallback);
     const graphicEffectOptions = [

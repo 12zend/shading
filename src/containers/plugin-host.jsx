@@ -4,7 +4,7 @@ import {connect} from 'react-redux';
 import bindAll from 'lodash.bindall';
 import PluginReviewModal from '../components/plugin-modals/plugin-review-modal.jsx';
 import SharedPluginsModal from '../components/plugin-modals/shared-plugins-modal.jsx';
-import {localize} from '../lib/movie-block-l10n';
+import {localize} from '../../scratch-vm/src/lib/movie-block-l10n';
 import {activateTab, PLUGINS_TAB_INDEX} from '../reducers/editor-tab';
 import styles from '../components/plugin-modals/plugin-modals.css';
 

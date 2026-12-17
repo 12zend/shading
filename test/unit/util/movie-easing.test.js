@@ -3,7 +3,7 @@ import VM from 'scratch-vm';
 import installMovieEasing, {
     EASING_TYPES,
     calculateEasingValue
-} from '../../../src/lib/movie-easing';
+} from '../../../scratch-vm/src/lib/movie-easing';
 
 const calculate = (overrides = {}, timer = 0.5) => calculateEasingValue({
     type: 'PowerIn',

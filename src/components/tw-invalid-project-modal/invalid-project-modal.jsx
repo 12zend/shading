@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import React from 'react';
 import Modal from '../../containers/modal.jsx';
 import styles from './invalid-project-modal.css';
-import {localize} from '../../lib/movie-block-l10n';
+import {localize} from '../../../scratch-vm/src/lib/movie-block-l10n';
 
 const messages = defineMessages({
     title: {

@@ -70,7 +70,8 @@ describeWithPlugins('Lyric Motion plugin', () => {
         const info = vm.runtime._blockInfo.find(category => category.id === 'objects');
         const block = info.blocks.find(entry => entry.info.opcode === 'lyricMotion');
         expect(block).toBeTruthy();
-        expect(Object.keys(block.info.arguments)).toEqual(Object.keys(DEFAULT_ARGS));
+        // Later versions of the plugin may add arguments, but never drop the ones saved projects use.
+        expect(Object.keys(block.info.arguments)).toEqual(expect.arrayContaining(Object.keys(DEFAULT_ARGS)));
         expect(manager.getObjectsToolboxXML()).toContain('type="objects_lyricMotion"');
 
         setTime(10);

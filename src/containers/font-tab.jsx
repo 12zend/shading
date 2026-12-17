@@ -5,7 +5,7 @@ import {defineMessages, injectIntl, intlShape} from 'react-intl';
 
 import AssetPanel from '../components/asset-panel/asset-panel.jsx';
 import fileUploadIcon from '../components/action-menu/icon--file-upload.svg';
-import downloadBlob from '../lib/download-blob';
+import downloadBlob from '../../scratch-vm/src/lib/download-blob';
 import DragConstants from '../lib/drag-constants';
 import {formatBytes} from '../lib/tw-bytes-utils';
 

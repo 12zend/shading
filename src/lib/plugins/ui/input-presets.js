@@ -1,4 +1,4 @@
-import {localize} from '../../movie-block-l10n';
+import {localize} from '../../../../scratch-vm/src/lib/movie-block-l10n';
 import {createPresetActionField} from './preset-picker';
 import {EffectPreviewRenderer} from './preview-renderer';
 

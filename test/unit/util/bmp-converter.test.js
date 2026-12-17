@@ -1,4 +1,4 @@
-import bmpConverter from '../../../src/lib/bmp-converter';
+import bmpConverter from '../../../scratch-vm/src/lib/bmp-converter';
 
 describe('bmpConverter', () => {
     let createObjectURL;

@@ -5,7 +5,7 @@ import {
     SHADING_PROJECT_VERSION,
     assertSupportedProjectFormat,
     getShadingProjectVersion
-} from './project-format';
+} from '../../scratch-vm/src/lib/project-format';
 
 // A saved .shade file carries the editor's browser data next to the project: every localStorage value (addon
 // settings, theme, language, ...) and the installed plugin zips. The TurboWarp extension build keeps its storage on

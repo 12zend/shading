@@ -3,7 +3,7 @@ import {connect} from 'react-redux';
 import PropTypes from 'prop-types';
 import log from './log';
 import {getIsShowingProject} from '../reducers/project-state';
-import {MOVIE_PROJECT_EXTENSION} from './project-format';
+import {MOVIE_PROJECT_EXTENSION} from '../../scratch-vm/src/lib/project-format';
 import {saveProjectFile} from './project-file';
 
 const PACKAGER_URL = 'https://packager.turbowarp.org';

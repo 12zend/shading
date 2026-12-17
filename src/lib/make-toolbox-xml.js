@@ -1,6 +1,6 @@
 import LazyScratchBlocks from './tw-lazy-scratch-blocks';
 import {defaultBlockColors} from './themes';
-import {localize} from './movie-block-l10n';
+import {localize} from '../../scratch-vm/src/lib/movie-block-l10n';
 
 const categorySeparator = '<sep gap="36"/>';
 

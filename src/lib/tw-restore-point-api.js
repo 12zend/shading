@@ -1,6 +1,6 @@
 import JSZip from '@turbowarp/jszip';
 import {base64ToArrayBuffer} from './tw-base64-utils';
-import {MOVIE_PROJECT_EXTENSION} from './project-format';
+import {MOVIE_PROJECT_EXTENSION} from '../../scratch-vm/src/lib/project-format';
 
 const TYPE_AUTOMATIC = 0;
 const TYPE_MANUAL = 1;

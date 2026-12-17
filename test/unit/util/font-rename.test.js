@@ -1,5 +1,5 @@
 import FontManager from '../../../scratch-vm/src/engine/tw-font-manager';
-import {MovieAssetManager} from '../../../src/lib/movie-asset-manager';
+import {MovieAssetManager} from '../../../scratch-vm/src/lib/movie-asset-manager';
 
 const makeAsset = () => ({
     assetId: 'font',

@@ -1,5 +1,5 @@
 import styles from './preset-picker.css';
-import {localize} from '../../movie-block-l10n';
+import {localize} from '../../../../scratch-vm/src/lib/movie-block-l10n';
 import {createSampleSnapshot, isBlankSnapshot} from './snapshots';
 
 // A searchable grid of thumbnails for a Blockly menu field. Plugins describe their presets and how a thumbnail is

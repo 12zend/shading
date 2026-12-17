@@ -1,7 +1,7 @@
 import {
     PenFXCustomShaderManager,
     opcodeFor
-} from '../../../src/lib/pen-fx/custom-shaders';
+} from '../../../scratch-vm/src/lib/pen-fx/custom-shaders';
 
 const source = `
 precision highp float;

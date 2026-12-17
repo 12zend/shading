@@ -10,7 +10,7 @@ import {setFileHandle} from '../reducers/tw';
 import TWRestorePointModal from '../components/tw-restore-point-modal/restore-point-modal.jsx';
 import RestorePointAPI from '../lib/tw-restore-point-api';
 import log from '../lib/log';
-import downloadBlob from '../lib/download-blob.js';
+import downloadBlob from '../../scratch-vm/src/lib/download-blob';
 
 /* eslint-disable no-alert */
 

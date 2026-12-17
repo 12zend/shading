@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import React from 'react';
 
 import AddonHooks from '../../addons/hooks';
-import installMovieAssetManager from '../../lib/movie-asset-manager';
+import installMovieAssetManager from '../../../scratch-vm/src/lib/movie-asset-manager';
 import {
     CHAPTER_COUNT,
     RENDER_SETTINGS_PANEL,

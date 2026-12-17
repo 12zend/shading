@@ -1,5 +1,5 @@
 import engineVersions from '../../../engine-versions.json';
-import {SHADING_PROJECT_VERSION} from '../../../src/lib/project-format';
+import {SHADING_PROJECT_VERSION} from '../../../scratch-vm/src/lib/project-format';
 import {
     CURRENT_ENGINE_VERSION,
     findEngineForVersion,

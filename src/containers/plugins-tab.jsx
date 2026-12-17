@@ -3,7 +3,7 @@ import React from 'react';
 import {connect} from 'react-redux';
 import bindAll from 'lodash.bindall';
 import PluginsTabComponent from '../components/plugins-tab/plugins-tab.jsx';
-import {localize} from '../lib/movie-block-l10n';
+import {localize} from '../../scratch-vm/src/lib/movie-block-l10n';
 
 // The Plugins tab: installed plugins, which of them load on the next start, and adding zips.
 class PluginsTab extends React.Component {

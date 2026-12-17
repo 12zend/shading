@@ -15,12 +15,12 @@ import {
     interpolateColor,
     isTimeWithin,
     posterizeTime
-} from '../../../src/lib/object-animation';
+} from '../../../scratch-vm/src/lib/object-animation';
 import {
     ANIMATION_EASING_TYPES,
     calculateEasingProgress,
     normalizeEasingType
-} from '../../../src/lib/movie-easing';
+} from '../../../scratch-vm/src/lib/movie-easing';
 
 describe('Objects animation values', () => {
     test('provides the shared animation easing language including the requested examples', () => {

@@ -17,7 +17,7 @@ jest.mock('../../../src/lib/tutorial/tutorial-blocks', () => Object.assign(
     }
 ));
 
-jest.mock('../../../src/lib/movie-asset-manager', () => {
+jest.mock('../../../scratch-vm/src/lib/movie-asset-manager', () => {
     const Emitter = jest.requireActual('events');
     const manager = new Emitter();
     return () => manager;

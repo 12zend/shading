@@ -1,7 +1,7 @@
 import blockToImage from './block-to-image';
 import createThumbnail from './thumbnail';
 import {BLOCKS_DEFAULT_SCALE} from '../layout-constants';
-import {MOVIE_PROJECT_FORMAT_VERSION, isMovieBlockOpcode} from '../project-format';
+import {MOVIE_PROJECT_FORMAT_VERSION, isMovieBlockOpcode} from '../../../scratch-vm/src/lib/project-format';
 import {Base64} from 'js-base64';
 
 const getSerializedBlocks = blockObjects => (

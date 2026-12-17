@@ -3,7 +3,7 @@ jest.mock('scratch-render-fonts', () => () => ({}), {virtual: true});
 import VM from 'scratch-vm';
 import sb3 from 'scratch-vm/src/serialization/sb3';
 
-import installObjectBlocks from '../../../src/lib/object-blocks';
+import installObjectBlocks from '../../../scratch-vm/src/lib/object-blocks';
 import {
     DRAW_MEDIA_MENU,
     restoreDrawMediaInputs

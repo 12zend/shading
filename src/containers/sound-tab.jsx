@@ -20,11 +20,11 @@ import SoundLibrary from './sound-library.jsx';
 import SoundEditorNotSupported from '../components/tw-sound-editor-not-supported/sound-editor-not-supported.jsx';
 
 import {getSoundLibrary} from '../lib/libraries/tw-async-libraries';
-import {handleFileUpload, soundUpload} from '../lib/file-uploader.js';
+import {handleFileUpload, soundUpload} from '../../scratch-vm/src/lib/file-uploader';
 import {SOUND_FILE_ACCEPT} from '../lib/sound-upload-formats.js';
 import errorBoundaryHOC from '../lib/error-boundary-hoc.jsx';
 import DragConstants from '../lib/drag-constants';
-import downloadBlob from '../lib/download-blob';
+import downloadBlob from '../../scratch-vm/src/lib/download-blob';
 import SharedAudioContext from '../lib/audio/shared-audio-context.js';
 
 import {connect} from 'react-redux';

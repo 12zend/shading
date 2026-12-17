@@ -2,7 +2,7 @@ import installMovieFrameGraphRenderer, {
     FRAME_GRAPH_NODE_TYPES,
     executeSequence,
     rotatePoint
-} from '../../../src/lib/movie-frame-graph';
+} from '../../../scratch-vm/src/lib/movie-frame-graph';
 
 const deferred = () => {
     let resolve;

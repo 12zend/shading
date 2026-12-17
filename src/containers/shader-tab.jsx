@@ -9,8 +9,8 @@ import ShaderCodeEditor from '../components/shader-editor/shader-code-editor.jsx
 import blankShaderIcon from '../components/asset-panel/icon--add-blank-costume.svg';
 import fileUploadIcon from '../components/action-menu/icon--file-upload.svg';
 import shaderIcon from '../components/shader-editor/icon--shader.svg';
-import downloadBlob from '../lib/download-blob';
-import {inferShaderInputs} from '../lib/pen-fx/shader-uniforms';
+import downloadBlob from '../../scratch-vm/src/lib/download-blob';
+import {inferShaderInputs} from '../../scratch-vm/src/lib/pen-fx/shader-uniforms';
 
 import styles from '../components/shader-editor/shader-editor.css';
 

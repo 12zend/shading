@@ -4,8 +4,8 @@ import VM from 'scratch-vm';
 import sb3 from 'scratch-vm/src/serialization/sb3';
 import ArgumentType from 'scratch-vm/src/extension-support/argument-type';
 
-import installObjectBlocks, {createObjectBlocksClass} from '../../../src/lib/object-blocks';
-import installMovieEasing from '../../../src/lib/movie-easing';
+import installObjectBlocks, {createObjectBlocksClass} from '../../../scratch-vm/src/lib/object-blocks';
+import installMovieEasing from '../../../scratch-vm/src/lib/movie-easing';
 import {restoreNumberTimeInputs} from '../../../scratch-vm/src/lib/time-input-compatibility';
 
 const node = (opcode, inputs = {}, fields = {}, parent = null) => ({

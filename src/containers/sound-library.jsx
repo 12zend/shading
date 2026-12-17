@@ -76,6 +76,8 @@ class SoundLibrary extends React.PureComponent {
                 data: getSoundLibraryThumbnailData(data, this.props.isRtl)
             }));
         } else {
+            // Already loaded: render once more with the library instead of waiting a tick for it.
+            // eslint-disable-next-line react/no-did-mount-set-state
             this.setState({
                 data: getSoundLibraryThumbnailData(soundLibrary, this.props.isRtl)
             });

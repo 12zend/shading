@@ -15,11 +15,11 @@ import installObjectBlocks, {
     createObjectBlocksClass,
     decodeDrawAsset,
     encodeDrawAsset
-} from '../../../src/lib/object-blocks';
+} from '../../../scratch-vm/src/lib/object-blocks';
 import {
     FRAME_GRAPH_NODE_TYPES,
     MovieFrameGraphRenderer
-} from '../../../src/lib/movie-frame-graph';
+} from '../../../scratch-vm/src/lib/movie-frame-graph';
 import installObjectBlockDefinitions, {
     deleteAsset,
     drawSelectionUsesFrame,

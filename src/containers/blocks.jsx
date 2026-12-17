@@ -31,12 +31,11 @@ import {openConnectionModal} from '../reducers/modals';
 import {activateCustomProcedures, deactivateCustomProcedures} from '../reducers/custom-procedures';
 import {setConnectionModalExtensionId} from '../reducers/connection-modal';
 import {updateMetrics} from '../reducers/workspace-metrics';
-import {isTimeTravel2020} from '../reducers/time-travel';
 
 import AddonHooks from '../addons/hooks.js';
 import LoadScratchBlocksHOC from '../lib/tw-load-scratch-blocks-hoc.jsx';
 import {findTopBlock} from '../lib/backpack/code-payload.js';
-import {handleFileUpload, soundUpload} from '../lib/file-uploader.js';
+import {handleFileUpload, soundUpload} from '../../scratch-vm/src/lib/file-uploader';
 import {gentlyRequestPersistentStorage} from '../lib/tw-persistent-storage.js';
 import {SOUND_FILE_ACCEPT} from '../lib/sound-upload-formats.js';
 import installObjectBlockDefinitions from '../lib/object-blocks-ui';
@@ -852,7 +851,6 @@ class Blocks extends React.Component {
             onRequestCloseCustomProcedures,
             toolboxXML,
             updateMetrics: updateMetricsProp,
-            useCatBlocks,
             workspaceMetrics,
             ...props
         } = this.props;
@@ -932,7 +930,6 @@ Blocks.propTypes = {
     toolboxXML: PropTypes.string,
     updateMetrics: PropTypes.func,
     updateToolboxState: PropTypes.func,
-    useCatBlocks: PropTypes.bool,
     vm: PropTypes.instanceOf(VM).isRequired,
     workspaceMetrics: PropTypes.shape({
         targets: PropTypes.objectOf(PropTypes.object)
@@ -972,8 +969,7 @@ const mapStateToProps = state => ({
     messages: state.locales.messages,
     toolboxXML: state.scratchGui.toolbox.toolboxXML,
     customProceduresVisible: state.scratchGui.customProcedures.active,
-    workspaceMetrics: state.scratchGui.workspaceMetrics,
-    useCatBlocks: isTimeTravel2020(state)
+    workspaceMetrics: state.scratchGui.workspaceMetrics
 });
 
 const mapDispatchToProps = dispatch => ({

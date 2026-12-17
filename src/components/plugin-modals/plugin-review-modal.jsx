@@ -2,7 +2,7 @@ import PropTypes from 'prop-types';
 import React from 'react';
 import classNames from 'classnames';
 import Modal from '../../containers/modal.jsx';
-import {localize} from '../../lib/movie-block-l10n';
+import {localize} from '../../../scratch-vm/src/lib/movie-block-l10n';
 import styles from './plugin-modals.css';
 
 // Shown after plugin zips are chosen and before anything in them runs. Several zips are reviewed together and each

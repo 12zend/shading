@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import {importBitmapCostume} from '../../../src/lib/file-uploader';
+import {importBitmapCostume} from '../../../scratch-vm/src/lib/file-uploader';
 import {getArtBoardScale, scaleSvg} from '../../../src/lib/paint-editor-resolution';
 const {loadCostumeFromAsset} = require('scratch-vm/src/import/load-costume');
 

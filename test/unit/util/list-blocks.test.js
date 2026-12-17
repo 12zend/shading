@@ -3,7 +3,7 @@ import installListBlocks, {
     OPCODE,
     changeItemOfListBy,
     installBlockDefinition
-} from '../../../src/lib/list-blocks';
+} from '../../../scratch-vm/src/lib/list-blocks';
 
 const makeListTarget = value => {
     const list = {

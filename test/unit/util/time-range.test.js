@@ -1,7 +1,7 @@
 import {getTimeRangeProgress, isTimeInRange} from '../../../scratch-vm/src/lib/time-range';
-import {calculateAnimationValue, isTimeWithin} from '../../../src/lib/object-animation';
-import {calculateEasingValue} from '../../../src/lib/movie-easing';
-import {isWithinTimeWindow} from '../../../src/lib/movie-asset-manager-utils';
+import {calculateAnimationValue, isTimeWithin} from '../../../scratch-vm/src/lib/object-animation';
+import {calculateEasingValue} from '../../../scratch-vm/src/lib/movie-easing';
+import {isWithinTimeWindow} from '../../../scratch-vm/src/lib/movie-asset-manager-utils';
 
 const FRAMERATES = [24, 30, 60];
 const OFFSETS = [0.1, 0.2, 0.1 + 0.2, 0.7, 1 / 3, 0.25];

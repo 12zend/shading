@@ -2,7 +2,7 @@ import {
     inferShaderInputs,
     parseShaderUniforms,
     setUniformInputType
-} from '../../../src/lib/pen-fx/shader-uniforms';
+} from '../../../scratch-vm/src/lib/pen-fx/shader-uniforms';
 
 describe('Pen FX shader uniform discovery', () => {
     test('finds declarations while ignoring comments and standard uniforms', () => {

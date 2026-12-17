@@ -1,4 +1,4 @@
-import installGraphicEffectsManager from '../../../src/lib/graphic-effects-manager';
+import installGraphicEffectsManager from '../../../scratch-vm/src/lib/graphic-effects-manager';
 
 const makeVm = () => ({
     runtime: {

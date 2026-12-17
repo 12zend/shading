@@ -8,7 +8,7 @@ import AssetPanel from '../components/asset-panel/asset-panel.jsx';
 import VideoEditor from '../components/video-editor/video-editor.jsx';
 import fileUploadIcon from '../components/action-menu/icon--file-upload.svg';
 import playIcon from '../components/sound-editor/icon--play.svg';
-import downloadBlob from '../lib/download-blob';
+import downloadBlob from '../../scratch-vm/src/lib/download-blob';
 import DragConstants from '../lib/drag-constants';
 
 import styles from '../components/video-editor/video-editor.css';

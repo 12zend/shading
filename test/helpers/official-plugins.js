@@ -6,7 +6,7 @@ import path from 'path';
 import {normalizeManifest} from '../../src/lib/plugins/archive';
 import {ShadingPluginManager} from '../../src/lib/plugins/manager';
 import {MemoryPluginStorage} from '../../src/lib/plugins/storage';
-import installPenFXBase, {createPenFXClass as createPenFXClassBase} from '../../src/lib/pen-fx';
+import installPenFXBase, {createPenFXClass as createPenFXClassBase} from '../../scratch-vm/src/lib/pen-fx';
 
 const PLUGINS_DIR = process.env.SHADING_PLUGINS_DIR || path.resolve(__dirname, '../../../shading-plugins');
 const hasOfficialPlugins = fs.existsSync(path.join(PLUGINS_DIR, 'blur', 'shading-plugin.json'));

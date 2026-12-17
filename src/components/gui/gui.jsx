@@ -102,7 +102,6 @@ const GUIComponent = props => {
         backdropLibraryVisible,
         backpackHost,
         backpackVisible,
-        blocksId,
         blocksTabVisible,
         cardsVisible,
         canChangeLanguage,
@@ -135,18 +134,10 @@ const GUIComponent = props => {
         isShared,
         isWindowFullScreen,
         isTelemetryEnabled,
-        isTotallyNormal,
         loading,
-        logo,
-        renderLogin,
         onClickAbout,
-        onClickAccountNav,
-        onCloseAccountNav,
         onClickAddonSettings,
         onClickPackager,
-        onLogOut,
-        onOpenRegistration,
-        onToggleLoginOpen,
         onActivateCostumesTab,
         onActivateSoundsTab,
         onActivateVideosTab,
@@ -155,7 +146,6 @@ const GUIComponent = props => {
         onActivateShadersTab,
         onActivatePluginsTab,
         onActivateTab,
-        onClickLogo,
         onExtensionButtonClick,
         onProjectTelemetryEvent,
         pluginTabs,
@@ -332,25 +322,16 @@ const GUIComponent = props => {
                     className={styles.menuBarPosition}
                     enableCommunity={enableCommunity}
                     isShared={isShared}
-                    isTotallyNormal={isTotallyNormal}
-                    logo={logo}
-                    renderLogin={renderLogin}
                     showComingSoon={showComingSoon}
                     showOpenFilePicker={showOpenFilePicker}
                     showSaveFilePicker={showSaveFilePicker}
                     onClickAbout={onClickAbout}
-                    onClickAccountNav={onClickAccountNav}
                     onClickAddonSettings={onClickAddonSettings}
                     onClickPackager={onClickPackager}
-                    onClickLogo={onClickLogo}
-                    onCloseAccountNav={onCloseAccountNav}
-                    onLogOut={onLogOut}
-                    onOpenRegistration={onOpenRegistration}
                     onProjectTelemetryEvent={onProjectTelemetryEvent}
                     onSeeCommunity={onSeeCommunity}
                     onShare={onShare}
                     onStartSelectingFileUpload={onStartSelectingFileUpload}
-                    onToggleLoginOpen={onToggleLoginOpen}
                 />
                 <Box className={styles.bodyWrapper}>
                     <Box className={styles.flexWrapper}>
@@ -510,7 +491,7 @@ const GUIComponent = props => {
                                 <TabPanel className={tabClassNames.tabPanel}>
                                     <Box className={styles.blocksWrapper}>
                                         <Blocks
-                                            key={`${blocksId}/${theme.id}`}
+                                            key={theme.id}
                                             canUseCloud={canUseCloud}
                                             grow={1}
                                             isVisible={blocksTabVisible}
@@ -616,7 +597,6 @@ GUIComponent.propTypes = {
     backpackVisible: PropTypes.bool,
     basePath: PropTypes.string,
     blocksTabVisible: PropTypes.bool,
-    blocksId: PropTypes.string,
     canChangeLanguage: PropTypes.bool,
     canChangeTheme: PropTypes.bool,
     canCreateCopy: PropTypes.bool,
@@ -650,9 +630,7 @@ GUIComponent.propTypes = {
     isRtl: PropTypes.bool,
     isShared: PropTypes.bool,
     isWindowFullScreen: PropTypes.bool,
-    isTotallyNormal: PropTypes.bool,
     loading: PropTypes.bool,
-    logo: PropTypes.string,
     onActivateCostumesTab: PropTypes.func,
     onActivateSoundsTab: PropTypes.func,
     onActivateVideosTab: PropTypes.func,
@@ -661,14 +639,9 @@ GUIComponent.propTypes = {
     onActivateShadersTab: PropTypes.func,
     onActivatePluginsTab: PropTypes.func,
     onActivateTab: PropTypes.func,
-    onClickAccountNav: PropTypes.func,
     onClickAddonSettings: PropTypes.func,
     onClickPackager: PropTypes.func,
-    onClickLogo: PropTypes.func,
-    onCloseAccountNav: PropTypes.func,
     onExtensionButtonClick: PropTypes.func,
-    onLogOut: PropTypes.func,
-    onOpenRegistration: PropTypes.func,
     onRequestCloseBackdropLibrary: PropTypes.func,
     onRequestCloseCostumeLibrary: PropTypes.func,
     onRequestCloseTelemetryModal: PropTypes.func,
@@ -680,8 +653,6 @@ GUIComponent.propTypes = {
     onTelemetryModalCancel: PropTypes.func,
     onTelemetryModalOptIn: PropTypes.func,
     onTelemetryModalOptOut: PropTypes.func,
-    onToggleLoginOpen: PropTypes.func,
-    renderLogin: PropTypes.func,
     securityManager: PropTypes.shape({}),
     showComingSoon: PropTypes.bool,
     showOpenFilePicker: PropTypes.func,
@@ -704,7 +675,6 @@ GUIComponent.defaultProps = {
     backpackHost: null,
     backpackVisible: false,
     basePath: './',
-    blocksId: 'original',
     canChangeLanguage: true,
     canChangeTheme: true,
     canCreateNew: false,
@@ -718,7 +688,6 @@ GUIComponent.defaultProps = {
     enableCommunity: false,
     isCreating: false,
     isShared: false,
-    isTotallyNormal: false,
     loading: false,
     pluginTabs: [],
     showComingSoon: false,
@@ -730,7 +699,6 @@ const mapStateToProps = state => ({
     framerate: state.scratchGui.tw.framerate,
     isWindowFullScreen: state.scratchGui.tw.isWindowFullScreen,
     // This is the button's mode, as opposed to the actual current state
-    blocksId: state.scratchGui.timeTravel.year.toString(),
     stageSizeMode: state.scratchGui.stageSize.stageSize,
     theme: state.scratchGui.theme.theme
 });

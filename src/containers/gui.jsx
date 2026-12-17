@@ -18,7 +18,7 @@ import {selectLocale} from '../reducers/locales';
 import ReactDOM from 'react-dom';
 import AssetPanel from '../components/asset-panel/asset-panel.jsx';
 import fileUploadIcon from '../components/action-menu/icon--file-upload.svg';
-import downloadBlob from '../lib/download-blob';
+import downloadBlob from '../../scratch-vm/src/lib/download-blob';
 import {
     getIsError,
     getIsShowingProject
@@ -197,7 +197,6 @@ GUI.propTypes = {
     isFullScreen: PropTypes.bool,
     isLoading: PropTypes.bool,
     isShowingProject: PropTypes.bool,
-    isTotallyNormal: PropTypes.bool,
     loadingStateVisible: PropTypes.bool,
     messagesByLocale: PropTypes.object,
     onProjectLoaded: PropTypes.func,
@@ -215,7 +214,6 @@ GUI.propTypes = {
 };
 
 GUI.defaultProps = {
-    isTotallyNormal: false,
     onStorageInit: storageInstance => storageInstance.addOfficialScratchWebStores(),
     onProjectLoaded: () => {},
     onUpdateProjectId: () => {},

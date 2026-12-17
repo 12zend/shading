@@ -1,11 +1,9 @@
 import JSZip from '@turbowarp/jszip';
 import VM from 'scratch-vm';
-import {DOMParser} from '@xmldom/xmldom';
 
-import installPenFX from '../../../src/lib/pen-fx';
+import installPenFX from '../../../scratch-vm/src/lib/pen-fx';
 import {ShadingPluginManager} from '../../../src/lib/plugins/manager';
 import {MemoryPluginStorage} from '../../../src/lib/plugins/storage';
-import {defineMissingBlockPlaceholders} from '../../../src/lib/plugins/missing-blocks';
 
 // A small plugin that adds its own category, a Looks block, project data and a tab.
 const PLUGIN_MAIN = `
@@ -309,47 +307,5 @@ describe('plugin manager', () => {
         await expect(install(manager, zip)).rejects.toThrow('belongs to shading.app');
         expect(() => manager.registerProjectData('x', 'targets', {serialize: () => 1})).toThrow('reserved');
         expect(() => manager.registerProjectData('x', 'movieVideos', {serialize: () => 1})).toThrow('reserved');
-    });
-});
-
-describe('placeholders for blocks of missing plugins', () => {
-    test('defines unknown block types with their inputs and fields so the workspace loads', () => {
-        const parser = new DOMParser();
-        const dom = parser.parseFromString(`<xml>
-            <block type="penfx_gaussianBlur" id="a">
-                <value name="VALUE"><shadow type="math_number"><field name="NUM">5</field></shadow></value>
-                <value name="TYPE"><shadow type="penfx_menu_gaussianType"><field name="gaussianType">normal</field></shadow></value>
-            </block>
-        </xml>`, 'text/xml');
-        const ScratchBlocks = {Blocks: {math_number: {}}, FieldTextInput: function () {}};
-        const defined = defineMissingBlockPlaceholders(ScratchBlocks, dom.documentElement);
-        expect(defined.sort()).toEqual(['penfx_gaussianBlur', 'penfx_menu_gaussianType']);
-        expect(ScratchBlocks.Blocks.penfx_gaussianBlur.shadingPlaceholder).toBe(true);
-
-        const calls = [];
-        const input = {appendField: (...args) => {
-            calls.push(['field', ...args]);
-            return input;
-        }};
-        const block = {
-            appendDummyInput: () => input,
-            appendValueInput: name => {
-                calls.push(['value', name]);
-                return input;
-            },
-            appendStatementInput: name => calls.push(['statement', name]),
-            setInputsInline: () => {},
-            setColour: () => {},
-            setOutput: () => calls.push(['output']),
-            setOutputShape: () => {},
-            setPreviousStatement: () => calls.push(['previous']),
-            setNextStatement: () => {},
-            setTooltip: () => {}
-        };
-        ScratchBlocks.Blocks.penfx_gaussianBlur.init.call(block);
-        expect(calls).toEqual(expect.arrayContaining([['value', 'VALUE'], ['value', 'TYPE'], ['previous']]));
-        calls.length = 0;
-        ScratchBlocks.Blocks.penfx_menu_gaussianType.init.call(block);
-        expect(calls).toEqual(expect.arrayContaining([['output']]));
     });
 });

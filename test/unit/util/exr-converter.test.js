@@ -1,5 +1,5 @@
-import {exrPixelsToRgba} from '../../../src/lib/exr-converter';
-import {COSTUME_FILE_ACCEPT, getFileType} from '../../../src/lib/costume-upload-formats';
+import {exrPixelsToRgba} from '../../../scratch-vm/src/lib/exr-converter';
+import {COSTUME_FILE_ACCEPT, getFileType} from '../../../scratch-vm/src/lib/costume-upload-formats';
 
 describe('EXR costume upload', () => {
     test('offers EXR files and detects their type from a case-insensitive extension', () => {

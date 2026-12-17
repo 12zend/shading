@@ -3,8 +3,8 @@ jest.mock('scratch-render-fonts', () => () => ({}), {virtual: true});
 import JSZip from '@turbowarp/jszip';
 import VM from 'scratch-vm';
 
-import installMovieAssetManager from '../../../src/lib/movie-asset-manager';
-import {SHADING_PROJECT_VERSION} from '../../../src/lib/project-format';
+import installMovieAssetManager from '../../../scratch-vm/src/lib/movie-asset-manager';
+import {SHADING_PROJECT_VERSION} from '../../../scratch-vm/src/lib/project-format';
 import {
     SETTINGS_RESTORED_EVENT,
     getProjectTitleFromFileName,

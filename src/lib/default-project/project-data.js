@@ -1,6 +1,6 @@
 import {defineMessages} from 'react-intl';
 import sharedMessages from '../shared-messages';
-import {SHADING_PROJECT_KEY, SHADING_PROJECT_VERSION} from '../project-format';
+import {SHADING_PROJECT_KEY, SHADING_PROJECT_VERSION} from '../../../scratch-vm/src/lib/project-format';
 import {DEFAULT_RENDER_FRAME_ID} from './default-render-frame';
 
 let messages = defineMessages({

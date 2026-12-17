@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import {injectIntl, intlShape, defineMessages, FormattedMessage} from 'react-intl';
 import bindAll from 'lodash.bindall';
 import {formatBytes} from '../../lib/tw-bytes-utils';
-import downloadBlob from '../../lib/download-blob';
+import downloadBlob from '../../../scratch-vm/src/lib/download-blob';
 import styles from './fonts-modal.css';
 import deleteIcon from './delete.svg';
 import exportIcon from './export.svg';

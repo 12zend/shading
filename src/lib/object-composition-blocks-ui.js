@@ -8,8 +8,8 @@ import {
     SECONDARY,
     TERTIARY,
     TIME_LOOP_MODES
-} from './object-blocks';
-import {localize} from './movie-block-l10n';
+} from '../../scratch-vm/src/lib/object-blocks';
+import {localize} from '../../scratch-vm/src/lib/movie-block-l10n';
 
 const numberInput = name => ({type: 'input_value', name});
 const statementInput = {type: 'input_statement', name: 'SUBSTACK'};

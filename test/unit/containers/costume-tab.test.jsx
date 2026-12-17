@@ -1,7 +1,7 @@
 jest.mock('scratch-render-fonts', () => () => ({}), {virtual: true});
 jest.mock('../../../src/components/asset-panel/asset-panel.jsx', () => () => null);
 jest.mock('../../../src/containers/paint-editor-wrapper.jsx', () => () => null);
-jest.mock('../../../src/lib/file-uploader.js', () => ({
+jest.mock('../../../scratch-vm/src/lib/file-uploader', () => ({
     costumeUpload: jest.fn(),
     handleFileUpload: jest.fn()
 }));

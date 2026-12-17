@@ -9,11 +9,11 @@ import {
     decodeDrawAsset,
     encodeDrawAsset,
     normalizeShapeType
-} from './object-blocks';
+} from '../../scratch-vm/src/lib/object-blocks';
 import installObjectCompositionBlockDefinitions from './object-composition-blocks-ui';
 import {DEFAULT_FONTS} from './default-fonts';
 import log from './log';
-import {localize, resolveLocale} from './movie-block-l10n';
+import {localize, resolveLocale} from '../../scratch-vm/src/lib/movie-block-l10n';
 
 import styles from './object-blocks-ui.css';
 

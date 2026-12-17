@@ -9,9 +9,9 @@ import {
     COSTUME_GROUP_PROJECT_KEY,
     COSTUME_GROUP_SOURCE,
     MovieAssetManager
-} from '../../../src/lib/movie-asset-manager';
-import {TEXT_BITMAP_RESOLUTION} from '../../../src/lib/movie-asset-manager-constants';
-import {FRAME_GRAPH_NODE_TYPES, MovieFrameGraphRenderer} from '../../../src/lib/movie-frame-graph';
+} from '../../../scratch-vm/src/lib/movie-asset-manager';
+import {TEXT_BITMAP_RESOLUTION} from '../../../scratch-vm/src/lib/movie-asset-manager-constants';
+import {FRAME_GRAPH_NODE_TYPES, MovieFrameGraphRenderer} from '../../../scratch-vm/src/lib/movie-frame-graph';
 
 jest.mock('scratch-render/src/MovieTexture', () => class {
     constructor (renderer) { this.renderer = renderer; this.texture = {}; }

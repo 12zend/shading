@@ -7,7 +7,7 @@ import {
     getShadingProjectVersion,
     isMovieProject,
     markMovieProject
-} from '../../../src/lib/project-format';
+} from '../../../scratch-vm/src/lib/project-format';
 import sb3 from 'scratch-vm/src/serialization/sb3';
 
 const block = (opcode, fields = {}) => ({

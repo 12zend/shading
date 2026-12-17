@@ -8,7 +8,7 @@ import createPenFXEngine, {
 import vertexShader from 'scratch-render/src/pen-fx/shaders/vertex';
 import * as penFXHelpers from '../../../scratch-vm/src/lib/pen-fx/helpers';
 import {BLEND_MODES} from 'scratch-render/src/pen-fx/constants';
-import {localize, resolveLocale} from '../movie-block-l10n';
+import {localize, resolveLocale} from '../../../scratch-vm/src/lib/movie-block-l10n';
 import {decodeText} from './archive';
 import {createPresetPickerField, definePresetMenuBlock} from './ui/preset-picker';
 import {setBlockInputs} from './ui/input-presets';
