@@ -3,7 +3,12 @@ import React from 'react';
 import {shallow} from 'enzyme';
 import VM from 'scratch-vm';
 
+import SettingsPanel from '../../../src/components/timeline/settings-panel';
+import ShortcutsPanel from '../../../src/components/timeline/shortcuts-panel';
 import {Timeline} from '../../../src/components/timeline/timeline';
+
+// Shallow rendering leaves the panels closed; open the settings to see their fields.
+const settingsPanel = component => component.find(SettingsPanel).dive();
 
 describe('Timeline keyboard controls', () => {
     let component;
@@ -302,13 +307,13 @@ describe('Timeline keyboard controls', () => {
     test('question mark toggles the keyboard shortcut panel and Escape closes it', () => {
         instance.handleKeyDown(makeEvent({key: '?', shiftKey: true}));
         component.update();
-        expect(component.find('[aria-label="Keyboard shortcuts"][role="dialog"]')).toHaveLength(1);
+        expect(component.find(ShortcutsPanel)).toHaveLength(1);
 
         const escape = makeEvent({key: 'Escape'});
         instance.handleKeyDown(escape);
         component.update();
         expect(escape.preventDefault).toHaveBeenCalled();
-        expect(component.find('[aria-label="Keyboard shortcuts"][role="dialog"]')).toHaveLength(0);
+        expect(component.find(ShortcutsPanel)).toHaveLength(0);
     });
 
     test('Ctrl+E toggles rendering settings', () => {
@@ -480,7 +485,7 @@ describe('Timeline keyboard controls', () => {
             settingsOpen: true
         });
 
-        const exportButton = component.find('button').filterWhere(button =>
+        const exportButton = settingsPanel(component).find('button').filterWhere(button =>
             button.text() === 'Render / export'
         );
 
@@ -494,8 +499,27 @@ describe('Timeline keyboard controls', () => {
             settingsOpen: true
         });
 
-        expect(component.text()).not.toContain('Clear frames');
-        expect(component.text()).not.toContain('Render frames');
+        expect(settingsPanel(component).text()).not.toContain('Clear frames');
+        expect(settingsPanel(component).text()).not.toContain('Render frames');
+    });
+
+    test('a preset sets the size and frame rate, and editing those makes it custom', () => {
+        component.setState({
+            draft: Object.assign({}, instance.state.timeline),
+            settingsOpen: true
+        });
+        const edit = (name, value) => instance.handleDraftChange({target: {name, value}});
+        const getPreset = () => settingsPanel(component).find('select[name="preset"]').prop('value');
+
+        expect(getPreset()).toBe('custom');
+        edit('preset', 'final-4k');
+        expect(getPreset()).toBe('final-4k');
+        expect(instance.state.draft).toMatchObject({framerate: 30, height: 2160, width: 3840});
+        edit('rangeEnd', '5');
+        expect(getPreset()).toBe('final-4k');
+        edit('width', '1000');
+        expect(getPreset()).toBe('custom');
+        expect(instance.state.draft).toMatchObject({framerate: 30, height: 2160, width: '1000'});
     });
 
     test('rendering settings do not show the legacy Audio selector', () => {
@@ -504,8 +528,9 @@ describe('Timeline keyboard controls', () => {
             settingsOpen: true
         });
 
-        expect(component.find('select[name="sound"]')).toHaveLength(0);
-        expect(component.find('label span').filterWhere(label => label.text() === 'Audio')).toHaveLength(0);
+        expect(settingsPanel(component).find('select[name="sound"]')).toHaveLength(0);
+        expect(settingsPanel(component).find('label span')
+            .filterWhere(label => label.text() === 'Audio')).toHaveLength(0);
     });
 
     test('rendering settings preserve output resolution independently from the stage size', () => {
@@ -520,7 +545,7 @@ describe('Timeline keyboard controls', () => {
 
         expect(instance.state.draft.height).toBe(1080);
         expect(instance.state.draft.width).toBe(1920);
-        expect(component.text()).toContain('The stage stays at 480×360');
+        expect(settingsPanel(component).text()).toContain('The stage stays at 480×360');
     });
 });
 
@@ -569,7 +594,7 @@ describe('Timeline time value editing', () => {
         instance.endTimeInput();
     });
 
-    const rangeStartInput = () => component.find('input[name="rangeStart"]');
+    const rangeStartInput = () => settingsPanel(component).find('input[name="rangeStart"]');
 
     test('range start previews on the timeline, follows the playhead and restores it on blur', () => {
         rangeStartInput().simulate('focus', {target: {name: 'rangeStart'}});
@@ -591,7 +616,7 @@ describe('Timeline time value editing', () => {
         const target = {blur: jest.fn(), name: 'rangeEnd'};
         const event = {key: 'Enter', metaKey: false, ctrlKey: false, preventDefault: jest.fn(), target};
 
-        component.find('input[name="rangeEnd"]').simulate('keydown', event);
+        settingsPanel(component).find('input[name="rangeEnd"]').simulate('keydown', event);
 
         expect(event.preventDefault).toHaveBeenCalled();
         expect(target.blur).toHaveBeenCalled();

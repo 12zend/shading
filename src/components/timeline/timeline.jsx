@@ -8,10 +8,9 @@ import formatTime from '../../lib/timecode';
 import {beginTimelineTimeInput, isEditingTimelineTimeInput} from '../../lib/timeline-time-input';
 import {getWaveformPath, subscribeTimelineWaveform} from '../../lib/timeline-waveform';
 
-import {getShortcutGroups, getShortcutKey, isModifierPressed, withModifier} from './shortcuts';
+import {getShortcutKey, isModifierPressed, withModifier} from './shortcuts';
 
 import {
-    CloseIcon,
     GearIcon,
     KeyframeAddIcon,
     KeyframeRemoveIcon,
@@ -20,6 +19,8 @@ import {
     ZoomInIcon,
     ZoomOutIcon
 } from './icons.jsx';
+import SettingsPanel, {editDraft, getExportLabel} from './settings-panel.jsx';
+import ShortcutsPanel from './shortcuts-panel.jsx';
 import styles from './timeline.css';
 
 const DEFAULT_PIXELS_PER_SECOND = 72;
@@ -58,6 +59,7 @@ class Timeline extends React.Component {
             selectedKeyframeTime: null,
             settingsOpen: false,
             shortcutsOpen: false,
+            simulationRanges: [],
             viewportWidth: 0,
             waveform: null,
             timeline: {
@@ -104,15 +106,13 @@ class Timeline extends React.Component {
         this.handleSimulationCacheChanged = this.handleSimulationCacheChanged.bind(this);
     }
 
-
     componentDidMount () {
         this.unmounted = false;
         this.manager = installMovieAssetManager(this.props.vm);
         this.manager.on('timelineChanged', this.handleTimelineChanged);
         this.manager.on('renderingFramesChanged', this.handleRenderingFramesChanged);
         this.manager.on('simulationCacheChanged', this.handleSimulationCacheChanged);
-        this.handleSimulationCacheChanged(this.manager.getSimulationCacheRanges ?
-            this.manager.getSimulationCacheRanges() : {});
+        this.handleSimulationCacheChanged(this.manager.getSimulationCacheRanges());
         document.addEventListener('keydown', this.handleKeyDown);
         if (typeof ResizeObserver === 'function') {
             this.resizeObserver = new ResizeObserver(this.measureTimelineViewport);
@@ -527,14 +527,7 @@ class Timeline extends React.Component {
     handleDraftChange (event) {
         const property = event.target.name;
         const value = event.target.type === 'checkbox' ? event.target.checked : event.target.value;
-        const presets = {
-            'preview-720': {framerate: 24, height: 720, width: 1280},
-            'final-1080': {framerate: 30, height: 1080, width: 1920},
-            'final-4k': {framerate: 30, height: 2160, width: 3840}
-        };
-        this.setState(state => ({
-            draft: Object.assign({}, state.draft, {[property]: value}, property === 'preset' ? presets[value] : null)
-        }));
+        this.setState(state => ({draft: editDraft(state.draft, property, value)}));
         if (this.timeInputSession && property === this.timeInputName) this.timeInputSession.preview(value);
     }
 
@@ -568,24 +561,7 @@ class Timeline extends React.Component {
         this.timeInputName = null;
     }
 
-    handleSaveSettings () {
-        const draft = this.state.draft;
-        this.manager.updateTimelineSettings({
-            duration: Number(draft.duration),
-            exportFormat: draft.exportFormat,
-            framerate: Number(draft.framerate),
-            height: Number(draft.height),
-            rangeEnd: Number(draft.rangeEnd),
-            rangeStart: Number(draft.rangeStart),
-            reuseFrames: draft.reuseFrames,
-            width: Number(draft.width)
-        });
-        this.endTimeInput();
-        this.setState({settingsOpen: false});
-    }
-
-    handleExport () {
-        const settings = this.state.draft || this.state.timeline;
+    applySettings (settings) {
         this.manager.updateTimelineSettings({
             duration: Number(settings.duration),
             exportFormat: settings.exportFormat,
@@ -596,6 +572,17 @@ class Timeline extends React.Component {
             reuseFrames: settings.reuseFrames,
             width: Number(settings.width)
         });
+    }
+
+    handleSaveSettings () {
+        this.applySettings(this.state.draft);
+        this.endTimeInput();
+        this.setState({settingsOpen: false});
+    }
+
+    handleExport () {
+        const settings = this.state.draft || this.state.timeline;
+        this.applySettings(settings);
         this.setState({exportError: '', exporting: true});
         const finish = error => {
             if (!this.unmounted) {
@@ -612,224 +599,6 @@ class Timeline extends React.Component {
             reuseFrames: settings.reuseFrames === true,
             start: singleFrame ? this.state.timeline.currentTime : Number(settings.rangeStart)
         }).then(() => finish(), finish);
-    }
-
-    renderShortcuts () {
-        if (!this.state.shortcutsOpen) return null;
-        return (
-            <div
-                aria-label="Keyboard shortcuts"
-                className={classNames(styles.settingsPanel, styles.shortcutsPanel)}
-                role="dialog"
-                onKeyDown={this.handleShortcutsKeyDown}
-            >
-                <div className={styles.settingsHeading}>
-                    <div>
-                        <strong>{'Keyboard shortcuts'}</strong>
-                        <span>{'Timeline keys work when no text field is focused.'}</span>
-                    </div>
-                    <button
-                        aria-label="Close keyboard shortcuts"
-                        className={styles.closeButton}
-                        type="button"
-                        title="Close (Esc)"
-                        onClick={this.handleToggleShortcuts}
-                    ><CloseIcon /></button>
-                </div>
-                <div className={styles.shortcutGroups}>
-                    {getShortcutGroups().map(group => (
-                        <section
-                            className={styles.shortcutGroup}
-                            key={group.title}
-                        >
-                            <h3>{group.title}</h3>
-                            <dl>
-                                {group.items.map(item => (
-                                    <div
-                                        className={styles.shortcutRow}
-                                        key={`${item.keys.join(' ')} ${item.label}`}
-                                    >
-                                        <dt>{item.label}</dt>
-                                        <dd>
-                                            {item.keys.map(keyLabel => (
-                                                <kbd key={keyLabel}>{keyLabel}</kbd>
-                                            ))}
-                                        </dd>
-                                    </div>
-                                ))}
-                            </dl>
-                        </section>
-                    ))}
-                </div>
-            </div>
-        );
-    }
-
-    renderSettings () {
-        if (!this.state.settingsOpen || !this.state.draft) return null;
-        return (
-            <div
-                aria-label="Rendering settings"
-                className={styles.settingsPanel}
-                role="dialog"
-                onKeyDown={this.handleSettingsKeyDown}
-            >
-                <div className={styles.settingsHeading}>
-                    <div>
-                        <strong>{'Rendering settings'}</strong>
-                        <span>
-                            {'The stage stays at '}
-                            {this.props.customStageSize.width}{'×'}{this.props.customStageSize.height}
-                            {'; output size only changes image detail.'}
-                        </span>
-                    </div>
-                    <button
-                        aria-label="Close rendering settings"
-                        className={styles.closeButton}
-                        type="button"
-                        title="Close (Esc)"
-                        onClick={this.handleToggleSettings}
-                    ><CloseIcon /></button>
-                </div>
-                <div className={styles.settingsGrid}>
-                    <label>
-                        <span>{'Render preset'}</span>
-                        <select
-                            name="preset"
-                            value={this.state.draft.preset || 'custom'}
-                            onChange={this.handleDraftChange}
-                        >
-                            <option value="custom">{'Custom'}</option>
-                            <option value="preview-720">{'Preview · 720p / 24'}</option>
-                            <option value="final-1080">{'Final · 1080p / 30'}</option>
-                            <option value="final-4k">{'Final · 4K / 30'}</option>
-                        </select>
-                    </label>
-                    <label>
-                        <span>{'Export format'}</span>
-                        <select
-                            name="exportFormat"
-                            value={this.state.draft.exportFormat || 'mp4'}
-                            onChange={this.handleDraftChange}
-                        >
-                            <option value="mp4">{'MP4 video'}</option>
-                            <option value="webm">{'Transparent WebM'}</option>
-                            <option value="png-sequence">{'PNG sequence (.zip)'}</option>
-                            <option value="png-frame">{'Current frame PNG'}</option>
-                            <option value="audio-wav">{'Audio only (WAV)'}</option>
-                        </select>
-                    </label>
-                    <label>
-                        <span>{'Output width'}</span>
-                        <input
-                            max="4096"
-                            min="1"
-                            name="width"
-                            type="number"
-                            value={this.state.draft.width}
-                            onChange={this.handleDraftChange}
-                        />
-                    </label>
-                    <label>
-                        <span>{'Output height'}</span>
-                        <input
-                            max="4096"
-                            min="1"
-                            name="height"
-                            type="number"
-                            value={this.state.draft.height}
-                            onChange={this.handleDraftChange}
-                        />
-                    </label>
-                    <label>
-                        <span>{'Frame rate'}</span>
-                        <input
-                            max="120"
-                            min="1"
-                            name="framerate"
-                            step="1"
-                            type="number"
-                            value={this.state.draft.framerate}
-                            onChange={this.handleDraftChange}
-                        />
-                    </label>
-                    <label>
-                        <span>{'Max time (sec)'}</span>
-                        <input
-                            max="3600"
-                            min="0.1"
-                            name="duration"
-                            step="0.1"
-                            type="number"
-                            value={this.state.draft.duration}
-                            onChange={this.handleDraftChange}
-                        />
-                    </label>
-                    <label>
-                        <span>{'Range start (sec)'}</span>
-                        <input
-                            max={this.state.draft.duration}
-                            min="0"
-                            name="rangeStart"
-                            step="0.01"
-                            type="number"
-                            value={this.state.draft.rangeStart}
-                            onBlur={this.handleTimeInputBlur}
-                            onChange={this.handleDraftChange}
-                            onFocus={this.handleTimeInputFocus}
-                            onKeyDown={this.handleTimeInputKeyDown}
-                        />
-                    </label>
-                    <label>
-                        <span>{'Range end (sec)'}</span>
-                        <input
-                            max={this.state.draft.duration}
-                            min={this.state.draft.rangeStart}
-                            name="rangeEnd"
-                            step="0.01"
-                            type="number"
-                            value={this.state.draft.rangeEnd}
-                            onBlur={this.handleTimeInputBlur}
-                            onChange={this.handleDraftChange}
-                            onFocus={this.handleTimeInputFocus}
-                            onKeyDown={this.handleTimeInputKeyDown}
-                        />
-                    </label>
-                    <label className={styles.checkboxLabel}>
-                        <input
-                            checked={this.state.draft.reuseFrames !== false}
-                            name="reuseFrames"
-                            type="checkbox"
-                            onChange={this.handleDraftChange}
-                        />
-                        <span>{'Reuse unchanged frames and resume partial renders'}</span>
-                    </label>
-                </div>
-                {this.state.exportError ? (
-                    <p className={styles.exportError}>{this.state.exportError}</p>
-                ) : null}
-                <div className={styles.settingsActions}>
-                    <button
-                        className={styles.secondaryButton}
-                        disabled={this.state.timeline.recording || this.state.exporting}
-                        type="button"
-                        onClick={this.handleSaveSettings}
-                    >{'Apply'}</button>
-                    <button
-                        className={styles.primaryButton}
-                        disabled={
-                            this.state.timeline.recording ||
-                            this.state.exporting
-                        }
-                        type="button"
-                        onClick={this.handleExport}
-                    >{this.state.timeline.recording && this.state.exporting ? 'Rendering…' :
-                            (this.state.exporting ? 'Exporting…' :
-                                (this.state.timeline.frameCount && this.state.draft.reuseFrames !== false ?
-                                    'Resume / export' : 'Render / export'))}</button>
-                </div>
-            </div>
-        );
     }
 
     // Volume wave of the sound blocks, drawn only for the visible part of a long timeline.
@@ -882,8 +651,33 @@ class Timeline extends React.Component {
                     this.timelineElement = element;
                 }}
             >
-                {this.renderSettings()}
-                {this.renderShortcuts()}
+                {this.state.settingsOpen && this.state.draft ? (
+                    <SettingsPanel
+                        busy={timeline.recording || this.state.exporting}
+                        draft={this.state.draft}
+                        error={this.state.exportError}
+                        exportLabel={getExportLabel(this.state.draft, {
+                            exporting: this.state.exporting,
+                            frameCount: timeline.frameCount,
+                            recording: timeline.recording
+                        })}
+                        stageSize={this.props.customStageSize}
+                        onApply={this.handleSaveSettings}
+                        onChange={this.handleDraftChange}
+                        onClose={this.handleToggleSettings}
+                        onExport={this.handleExport}
+                        onKeyDown={this.handleSettingsKeyDown}
+                        onTimeInputBlur={this.handleTimeInputBlur}
+                        onTimeInputFocus={this.handleTimeInputFocus}
+                        onTimeInputKeyDown={this.handleTimeInputKeyDown}
+                    />
+                ) : null}
+                {this.state.shortcutsOpen ? (
+                    <ShortcutsPanel
+                        onClose={this.handleToggleShortcuts}
+                        onKeyDown={this.handleShortcutsKeyDown}
+                    />
+                ) : null}
                 <div className={styles.header}>
                     <div className={styles.headerLeading}>
                         <div
@@ -908,7 +702,6 @@ class Timeline extends React.Component {
                                 onClick={this.handleStop}
                             ><span /></button>
                         </div>
-
                     </div>
                     <div className={styles.headerActions}>
                         <div
@@ -1026,7 +819,7 @@ class Timeline extends React.Component {
                                 }}
                             >
                                 {this.renderWaveform(timelineWidth)}
-                                {(this.state.simulationRanges || []).map(range => (
+                                {this.state.simulationRanges.map(range => (
                                     <span
                                         aria-hidden="true"
                                         className={styles.simulationRange}
