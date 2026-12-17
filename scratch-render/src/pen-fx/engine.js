@@ -1,5 +1,4 @@
 import frameMethods from '../MovieFrameRenderer';
-/* eslint-disable */
 
 import {BLEND_MODES} from './constants';
 import {programSources, vertex} from './shaders';
@@ -144,6 +143,17 @@ const withStageFragCoord = source => {
     return lines.join('\n');
 };
 
+const normalizeOpacity = value => {
+    const opacity = Number(value);
+    return Number.isFinite(opacity) ? Math.max(0, Math.min(1, opacity)) : 1;
+};
+
+const getBlendIndex = blendMode => Math.max(0, BLEND_MODES.indexOf(String(blendMode || 'normal')));
+
+// A skin holds its framebuffer as a twgl info object or as the WebGL object itself.
+const getSurfaceFramebuffer = skin => skin._framebuffer.framebuffer || skin._framebuffer;
+
+// Programs the engine itself draws with. Shader packages cannot replace them.
 const CAPTURE_SHADER = `
   precision highp float;
   varying vec2 v_uv;
@@ -160,7 +170,41 @@ const CAPTURE_SHADER = `
   }
 `;
 
+const SCALED_COPY_SHADER = `
+  precision highp float;
+  varying vec2 v_uv;
+  uniform sampler2D u_image;
+  uniform float u_scale;
+  void main() { gl_FragColor = texture2D(u_image, v_uv) * u_scale; }
+`;
+
+// Accumulated samples can add up to more than 1, and a colour must not exceed its alpha.
+const ACCUMULATION_RESOLVE_SHADER = `
+  precision highp float;
+  varying vec2 v_uv;
+  uniform sampler2D u_image;
+  uniform float u_opacity;
+  void main() {
+    vec4 color = clamp(texture2D(u_image, v_uv), 0.0, 1.0);
+    gl_FragColor = vec4(min(color.rgb, vec3(color.a)), color.a) * u_opacity;
+  }
+`;
+
+const GROUP_MASK_SHADER = `
+  precision highp float;
+  varying vec2 v_uv;
+  uniform sampler2D u_image;
+  uniform sampler2D u_mask;
+  void main() {
+    vec4 pixel = texture2D(u_image, v_uv);
+    float alpha = min(pixel.a, texture2D(u_mask, v_uv).a);
+    gl_FragColor = pixel.a > 0.0 ? pixel * (alpha / pixel.a) : vec4(0.0);
+  }
+`;
+
 const createPenFXEngine = (gl, renderer) => {
+    const isWebGL2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
+
     class PenFXEngine {
         constructor () {
             this.gl = gl;
@@ -172,6 +216,7 @@ const createPenFXEngine = (gl, renderer) => {
             this.programSources = Object.assign({}, this.baseProgramSources);
             this.programBoundsPadding = new Map();
             this.programs = Object.create(null);
+            this.internalPrograms = new Map();
             this.vertexShader = this._compileShader(gl.VERTEX_SHADER, vertex);
             this.quad = gl.createBuffer();
             gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
@@ -189,6 +234,8 @@ const createPenFXEngine = (gl, renderer) => {
             this.textures = [];
             this.framebuffers = [];
             this.groupStack = [];
+            this.groupBufferPool = [];
+            this.accumulationStack = [];
             this.renderPasses = new Map();
             this.matteStack = [];
             this.frameTransaction = null;
@@ -338,6 +385,12 @@ const createPenFXEngine = (gl, renderer) => {
             return program;
         }
 
+        // The compiled program of one of the shaders above.
+        _internalProgram (source) {
+            if (!this.internalPrograms.has(source)) this.internalPrograms.set(source, this._createProgram(source));
+            return this.internalPrograms.get(source);
+        }
+
         withProgramOverrides (overrides, callback) {
             const previous = this.programOverrides;
             this.programOverrides = overrides;
@@ -350,7 +403,7 @@ const createPenFXEngine = (gl, renderer) => {
 
         _drawSurface () {
             const id = renderer.getMovieBufferId();
-            return id === null || id === undefined ? null : renderer._allSkins[id];
+            return (typeof id === 'number' && renderer._allSkins[id]) || null;
         }
 
         _location (program, name) {
@@ -364,12 +417,10 @@ const createPenFXEngine = (gl, renderer) => {
         }
 
         _position (program) {
-            let position = this.positionCache.get(program);
-            if (position === undefined) {
-                position = gl.getAttribLocation(program, 'a_position');
-                this.positionCache.set(program, position);
+            if (!this.positionCache.has(program)) {
+                this.positionCache.set(program, gl.getAttribLocation(program, 'a_position'));
             }
-            return position;
+            return this.positionCache.get(program);
         }
 
         _resize (width, height) {
@@ -460,7 +511,7 @@ const createPenFXEngine = (gl, renderer) => {
                 this._replaceSkin(skin, effectTexture);
                 return;
             }
-            const target = skin._framebuffer.framebuffer || skin._framebuffer;
+            const target = getSurfaceFramebuffer(skin);
             this._render(this._program('composite'), target, [
                 {name: 'u_base', texture: this.textures[0]},
                 {name: 'u_effect', texture: effectTexture}
@@ -479,7 +530,7 @@ const createPenFXEngine = (gl, renderer) => {
 
         _renderEffect (skin, program, samplers, uniforms, integerUniforms, blendMode) {
             if (this._canRenderDirectly(blendMode)) {
-                const target = skin._framebuffer.framebuffer || skin._framebuffer;
+                const target = getSurfaceFramebuffer(skin);
                 this._render(program, target, samplers, uniforms, integerUniforms);
                 this._markSkinChanged(skin);
             } else {
@@ -503,9 +554,10 @@ const createPenFXEngine = (gl, renderer) => {
             if (!entry || entry.skin !== skin || entry.texture !== skin._texture || !entry.bounds) return;
             const next = [Math.max(0, Math.floor(x)), Math.max(0, Math.floor(y)),
                 Math.min(this.width, Math.ceil(x + width)), Math.min(this.height, Math.ceil(y + height))];
-            if (!entry.bounds.length) entry.bounds = next;
-            else entry.bounds = [Math.min(entry.bounds[0], next[0]), Math.min(entry.bounds[1], next[1]),
-                Math.max(entry.bounds[2], next[2]), Math.max(entry.bounds[3], next[3])];
+            entry.bounds = entry.bounds.length ? [
+                Math.min(entry.bounds[0], next[0]), Math.min(entry.bounds[1], next[1]),
+                Math.max(entry.bounds[2], next[2]), Math.max(entry.bounds[3], next[3])
+            ] : next;
         }
 
         invalidateDrawBounds (skin) {
@@ -526,7 +578,7 @@ const createPenFXEngine = (gl, renderer) => {
         }
 
         _replaceSkin (skin, texture) {
-            const target = skin._framebuffer.framebuffer || skin._framebuffer;
+            const target = getSurfaceFramebuffer(skin);
             this._render(this._program('copy'), target, [{name: 'u_image', texture}], {}, []);
             this._markSkinChanged(skin);
         }
@@ -554,7 +606,7 @@ const createPenFXEngine = (gl, renderer) => {
         drawDefaultBackground (color4f) {
             const skin = this._prepare(false, false);
             if (!skin) return false;
-            const target = skin._framebuffer.framebuffer || skin._framebuffer;
+            const target = getSurfaceFramebuffer(skin);
             const background = Array.isArray(color4f) || ArrayBuffer.isView(color4f) ? color4f : [1, 1, 1, 1];
             gl.bindFramebuffer(gl.FRAMEBUFFER, target);
             gl.disable(gl.DEPTH_TEST);
@@ -567,18 +619,73 @@ const createPenFXEngine = (gl, renderer) => {
             return true;
         }
 
-        _createBufferTexture () {
-            const texture = gl.createTexture();
-            gl.bindTexture(gl.TEXTURE_2D, texture);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        // Filtering of the bound texture. Work textures are read inside their edges only.
+        _configureTexture (filter) {
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, this.width, this.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        }
+
+        // A texture with a framebuffer that draws into it. The framebuffer stays bound.
+        _createTarget (width, height, filter, internalFormat = gl.RGBA, type = gl.UNSIGNED_BYTE) {
+            const texture = gl.createTexture();
+            gl.bindTexture(gl.TEXTURE_2D, texture);
+            this._configureTexture(filter);
+            gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, width, height, 0, gl.RGBA, type, null);
             const framebuffer = gl.createFramebuffer();
             gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
             gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
             return {texture, framebuffer};
+        }
+
+        _createBufferTexture () {
+            return this._createTarget(this.width, this.height, gl.LINEAR);
+        }
+
+        _deleteBuffer ({framebuffer, texture}) {
+            gl.deleteFramebuffer(framebuffer);
+            gl.deleteTexture(texture);
+        }
+
+        /**
+         * Make the Movie blocks draw into a buffer instead of the drawing surface. Pen stamps and lines write to
+         * _texture/_framebuffer, while the stage samples getTexture(), which keeps returning the surface as it was.
+         * The screen therefore never shows the half-drawn buffer, even while Object draws are pending.
+         * @param {Skin} skin The drawing surface.
+         * @param {object} buffer {framebuffer, texture}.
+         * @returns {object} What _unstageSurface needs to put the surface back.
+         */
+        _stageSurface (skin, buffer) {
+            const staged = {
+                baselineFramebuffer: skin._framebuffer,
+                baselineTexture: skin._texture,
+                hadOwnGetTexture: Object.prototype.hasOwnProperty.call(skin, 'getTexture'),
+                originalGetTexture: skin.getTexture,
+                skin
+            };
+            this._drawInto(skin, buffer);
+            // Inside another staged surface getTexture() already returns what the screen shows.
+            if (!staged.hadOwnGetTexture) skin.getTexture = () => staged.baselineTexture;
+            this._clearTransparent(buffer.framebuffer);
+            this._restoreGLState();
+            return staged;
+        }
+
+        _drawInto (skin, buffer) {
+            skin._texture = buffer.texture;
+            skin._framebuffer = {
+                attachments: [buffer.texture],
+                framebuffer: buffer.framebuffer,
+                height: this.height,
+                width: this.width
+            };
+        }
+
+        _unstageSurface ({baselineFramebuffer, baselineTexture, hadOwnGetTexture, originalGetTexture, skin}) {
+            skin._texture = baselineTexture;
+            skin._framebuffer = baselineFramebuffer;
+            this._restoreTextureGetter(skin, hadOwnGetTexture, originalGetTexture);
         }
 
         _uploadDepthBuffer (depthBuffer) {
@@ -588,10 +695,7 @@ const createPenFXEngine = (gl, renderer) => {
                 return this.depthTexture;
             }
             gl.bindTexture(gl.TEXTURE_2D, this.depthTexture);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            this._configureTexture(gl.NEAREST);
             const canRestorePixelStore = typeof gl.getParameter === 'function' && typeof gl.pixelStorei === 'function';
             const oldColorConversion = canRestorePixelStore ?
                 gl.getParameter(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL) : null;
@@ -617,29 +721,26 @@ const createPenFXEngine = (gl, renderer) => {
         }
 
         _acquireGroupBuffer () {
-            const pool = this.groupBufferPool || (this.groupBufferPool = []);
-            const buffer = pool.pop();
+            const buffer = this.groupBufferPool.pop();
             if (buffer) return buffer;
             return {...this._createBufferTexture(), width: this.width, height: this.height};
         }
 
         _releaseGroupBuffer (buffer) {
-            const pool = this.groupBufferPool || (this.groupBufferPool = []);
+            const pool = this.groupBufferPool;
             // Retain only a small, bounded amount of idle GPU storage. Live nested groups never share targets.
             const pixels = this.width * this.height;
             const limit = Math.min(8, Math.floor((16 * 1024 * 1024) / Math.max(1, pixels)));
             if (buffer.width === this.width && buffer.height === this.height && pool.length < limit) {
                 pool.push(buffer);
             } else {
-                gl.deleteFramebuffer(buffer.framebuffer);
-                gl.deleteTexture(buffer.texture);
+                this._deleteBuffer(buffer);
             }
         }
 
         _clearGroupBufferPool () {
-            for (const buffer of this.groupBufferPool || []) {
-                gl.deleteFramebuffer(buffer.framebuffer);
-                gl.deleteTexture(buffer.texture);
+            for (const buffer of this.groupBufferPool) {
+                this._deleteBuffer(buffer);
             }
             this.groupBufferPool = [];
         }
@@ -647,46 +748,24 @@ const createPenFXEngine = (gl, renderer) => {
         beginGroup () {
             const skin = this._prepare(false, false);
             if (!skin) return;
-            const staging = this._acquireGroupBuffer();
-            const hadOwnGetTexture = Object.prototype.hasOwnProperty.call(skin, 'getTexture');
-            const originalGetTexture = skin.getTexture;
-            const baselineTexture = skin._texture;
+            const buffer = this._acquireGroupBuffer();
             this.groupStack.push({
+                ...this._stageSurface(skin, buffer),
+                // The area drawn to so far: [left, bottom, right, top], empty before the first draw, or null when
+                // it is not known.
                 bounds: this.disablePenBounds ? null : [],
-                buffer: staging,
-                baselineFramebuffer: skin._framebuffer,
-                baselineTexture,
-                framebuffer: staging.framebuffer,
-                hadOwnGetTexture,
-                originalGetTexture,
-                skin,
-                texture: staging.texture
+                buffer,
+                framebuffer: buffer.framebuffer,
+                texture: buffer.texture
             });
-            skin._texture = staging.texture;
-            skin._framebuffer = {
-                attachments: [staging.texture],
-                framebuffer: staging.framebuffer,
-                height: this.height,
-                width: this.width
-            };
-            // Pen stamps and lines write to _texture/_framebuffer, while the stage samples getTexture(). Keep
-            // the pre-group frame visible until endGroup composites so grouped draws never expose an
-            // intermediate transparent (black) frame, even while asynchronous Object draws are pending.
-            if (!hadOwnGetTexture) skin.getTexture = () => baselineTexture;
-            // Scratch's renderer can leave write masks or stencil state configured after a draw. Reset them before
-            // clearing so the isolated group layer always starts with RGBA (0, 0, 0, 0).
-            this._clearTransparent(staging.framebuffer);
-            this._restoreGLState();
         }
 
         endGroup (options = {}) {
             if (!this.groupStack.length) return;
             const entry = this.groupStack.pop();
             const skin = entry.skin;
-            const blendMode = String(options.blendMode || 'normal');
-            const blendIndex = Math.max(0, BLEND_MODES.indexOf(blendMode));
-            const requestedOpacity = Number(options.opacity);
-            const opacity = Number.isFinite(requestedOpacity) ? Math.max(0, Math.min(1, requestedOpacity)) : 1;
+            const blendIndex = getBlendIndex(options.blendMode);
+            const opacity = normalizeOpacity(options.opacity);
             const passName = String(options.passName || '').trim();
             const shouldComposite = options.composite !== false;
             // The pen skin may have been resized or replaced while the group was open. Only composite when the
@@ -695,10 +774,9 @@ const createPenFXEngine = (gl, renderer) => {
             const parentGroup = this.groupStack[this.groupStack.length - 1];
             const parentBounds = parentGroup && parentGroup.bounds;
             if (stillStaged) {
-                skin._texture = entry.baselineTexture;
-                skin._framebuffer = entry.baselineFramebuffer;
-                this._restoreTextureGetter(skin, entry.hadOwnGetTexture, entry.originalGetTexture);
-                if (shouldComposite && (entry.expandedOutput || !entry.bounds || entry.bounds.length) && this._prepare(false, false) === skin) {
+                this._unstageSurface(entry);
+                const hasContent = entry.expandedOutput || !entry.bounds || entry.bounds.length > 0;
+                if (shouldComposite && hasContent && this._prepare(false, false) === skin) {
                     if (entry.expandedOutput) {
                         // An expanded effect already rendered the baseline into the group result. Composite that
                         // full-frame result against the baseline, rather than applying the group alpha mask again.
@@ -714,26 +792,24 @@ const createPenFXEngine = (gl, renderer) => {
                         // the full baseline into a temporary texture and then copying the result back.
                         gl.enable(gl.BLEND);
                         gl.blendEquation(gl.FUNC_ADD);
-                        if (blendIndex === 1) gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-                        else if (blendIndex === 3) {
+                        if (blendIndex === 1) {
+                            gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+                        } else if (blendIndex === 3) {
                             gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-                        } else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-                        const target = skin._framebuffer.framebuffer || skin._framebuffer;
-                        this.withProgramOverrides(null, () => {
-                            if (opacity === 1) this._render(this._program('copy'), target,
-                                [{name: 'u_image', texture: entry.texture}], {}, []);
-                            else {
-                                if (!this.groupOpacityProgram) this.groupOpacityProgram = this._createProgram(`
-                                    precision highp float;
-                                    varying vec2 v_uv;
-                                    uniform sampler2D u_image;
-                                    uniform float u_opacity;
-                                    void main() { gl_FragColor = texture2D(u_image, v_uv) * u_opacity; }
-                                `);
-                                this._render(this.groupOpacityProgram, target,
-                                    [{name: 'u_image', texture: entry.texture}], {u_opacity: opacity}, []);
-                            }
-                        });
+                        } else {
+                            gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+                        }
+                        const target = getSurfaceFramebuffer(skin);
+                        const samplers = [{name: 'u_image', texture: entry.texture}];
+                        if (opacity === 1) {
+                            this.withProgramOverrides(null, () => (
+                                this._render(this._program('copy'), target, samplers, {}, [])
+                            ));
+                        } else {
+                            this._render(
+                                this._internalProgram(SCALED_COPY_SHADER), target, samplers, {u_scale: opacity}, []
+                            );
+                        }
                         this._markSkinChanged(skin);
                     } else {
                         // Composite the isolated group content over the untouched baseline instead of replacing it,
@@ -747,14 +823,15 @@ const createPenFXEngine = (gl, renderer) => {
             }
             if (stillStaged && shouldComposite && !entry.expandedOutput && entry.bounds && parentGroup) {
                 parentGroup.bounds = parentBounds;
-                if (entry.bounds.length) this.noteDrawBounds(skin, entry.bounds[0], entry.bounds[1],
-                    entry.bounds[2] - entry.bounds[0], entry.bounds[3] - entry.bounds[1]);
+                if (entry.bounds.length) {
+                    const [left, bottom, right, top] = entry.bounds;
+                    this.noteDrawBounds(skin, left, bottom, right - left, top - bottom);
+                }
             }
             if (passName && stillStaged) {
                 const previous = this.renderPasses.get(passName);
                 if (previous) {
-                    gl.deleteFramebuffer(previous.framebuffer);
-                    gl.deleteTexture(previous.texture);
+                    this._deleteBuffer(previous);
                 }
                 this.renderPasses.set(passName, {
                     framebuffer: entry.framebuffer,
@@ -788,9 +865,7 @@ const createPenFXEngine = (gl, renderer) => {
             const stillStaged = Boolean(skin) && skin._texture === entry.texture;
             if (entry.effectSource) this._releaseGroupBuffer(entry.effectSource);
             if (stillStaged) {
-                skin._texture = entry.baselineTexture;
-                skin._framebuffer = entry.baselineFramebuffer;
-                this._restoreTextureGetter(skin, entry.hadOwnGetTexture, entry.originalGetTexture);
+                this._unstageSurface(entry);
             }
             // Match endGroup: a layer nothing was drawn into has nothing to show.
             if (!stillStaged || (entry.bounds && !entry.bounds.length)) {
@@ -812,7 +887,6 @@ const createPenFXEngine = (gl, renderer) => {
 
         _accumulationFormat () {
             if (this.accumulationFormat) return this.accumulationFormat;
-            const isWebGL2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
             let format = {name: 'RGBA8', internalFormat: gl.RGBA, type: gl.UNSIGNED_BYTE};
             if (isWebGL2 && gl.getExtension('EXT_color_buffer_float')) {
                 format = {name: 'RGBA16F', internalFormat: gl.RGBA16F, type: gl.HALF_FLOAT};
@@ -822,23 +896,12 @@ const createPenFXEngine = (gl, renderer) => {
         }
 
         _createAccumulationBuffer () {
-            const create = format => {
-                const texture = gl.createTexture();
-                gl.bindTexture(gl.TEXTURE_2D, texture);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-                gl.texImage2D(gl.TEXTURE_2D, 0, format.internalFormat, this.width, this.height, 0, gl.RGBA,
-                    format.type, null);
-                const framebuffer = gl.createFramebuffer();
-                gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-                gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+            const create = ({internalFormat, name, type}) => {
+                const buffer = this._createTarget(this.width, this.height, gl.NEAREST, internalFormat, type);
                 if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
-                    return {framebuffer, format: format.name, height: this.height, texture, width: this.width};
+                    return {...buffer, format: name, height: this.height, width: this.width};
                 }
-                gl.deleteFramebuffer(framebuffer);
-                gl.deleteTexture(texture);
+                this._deleteBuffer(buffer);
                 return null;
             };
             const preferred = this._accumulationFormat();
@@ -850,17 +913,9 @@ const createPenFXEngine = (gl, renderer) => {
             return buffer;
         }
 
-        _accumulationProgram () {
-            if (!this.accumulateProgram) {
-                this.accumulateProgram = this._createProgram(`
-                    precision highp float;
-                    varying vec2 v_uv;
-                    uniform sampler2D u_image;
-                    uniform float u_weight;
-                    void main() { gl_FragColor = texture2D(u_image, v_uv) * u_weight; }
-                `);
-            }
-            return this.accumulateProgram;
+        // The accumulation in progress, or null outside one.
+        _currentAccumulation () {
+            return this.accumulationStack[this.accumulationStack.length - 1] || null;
         }
 
         // The precision the accumulation buffer actually uses: 'RGBA16F' or 'RGBA8'.
@@ -871,7 +926,6 @@ const createPenFXEngine = (gl, renderer) => {
         beginAccumulation () {
             const skin = this._prepare(false, false);
             if (!skin) return false;
-            if (!this.accumulationStack) this.accumulationStack = [];
             const buffer = this._createAccumulationBuffer();
             if (!buffer) return false;
             this._clearTransparent(buffer.framebuffer);
@@ -889,7 +943,7 @@ const createPenFXEngine = (gl, renderer) => {
          * @returns {boolean} Whether the layer was added.
          */
         accumulateLayer (layer, weight = 1, operation = 'add') {
-            const entry = this.accumulationStack && this.accumulationStack[this.accumulationStack.length - 1];
+            const entry = this._currentAccumulation();
             if (!entry || !layer || !layer.texture || layer.width !== this.width || layer.height !== this.height ||
                 entry.buffer.width !== this.width || entry.buffer.height !== this.height) return false;
             gl.disable(gl.DEPTH_TEST);
@@ -898,8 +952,7 @@ const createPenFXEngine = (gl, renderer) => {
             gl.colorMask(true, true, true, true);
             gl.enable(gl.BLEND);
             if (operation === 'max') {
-                const minMax = typeof WebGL2RenderingContext !== 'undefined' &&
-                    gl instanceof WebGL2RenderingContext ? gl : gl.getExtension('EXT_blend_minmax');
+                const minMax = isWebGL2 ? gl : gl.getExtension('EXT_blend_minmax');
                 gl.blendEquation(minMax ? (minMax.MAX || minMax.MAX_EXT) : gl.FUNC_ADD);
                 gl.blendFunc(gl.ONE, gl.ONE);
             } else {
@@ -908,8 +961,8 @@ const createPenFXEngine = (gl, renderer) => {
                 else if (operation === 'under') gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE);
                 else gl.blendFunc(gl.ONE, gl.ONE);
             }
-            this.withProgramOverrides(null, () => this._render(this._accumulationProgram(), entry.buffer.framebuffer,
-                [{name: 'u_image', texture: layer.texture}], {u_weight: Math.max(0, Number(weight) || 0)}, []));
+            this._render(this._internalProgram(SCALED_COPY_SHADER), entry.buffer.framebuffer,
+                [{name: 'u_image', texture: layer.texture}], {u_scale: Math.max(0, Number(weight) || 0)}, []);
             this._restoreGLState();
             entry.drawn = true;
             return true;
@@ -918,7 +971,7 @@ const createPenFXEngine = (gl, renderer) => {
         // The innermost accumulation buffer ({framebuffer, texture, width, height, format}), or null outside one.
         // Time composers draw their result here.
         getAccumulationTarget () {
-            const entry = this.accumulationStack && this.accumulationStack[this.accumulationStack.length - 1];
+            const entry = this._currentAccumulation();
             if (!entry) return null;
             const {framebuffer, texture, width, height, format} = entry.buffer;
             return {framebuffer, texture, width, height, format};
@@ -926,50 +979,34 @@ const createPenFXEngine = (gl, renderer) => {
 
         // Mark the innermost accumulation as drawn: endAccumulation composites nothing until something was drawn.
         markAccumulationDrawn () {
-            const entry = this.accumulationStack && this.accumulationStack[this.accumulationStack.length - 1];
+            const entry = this._currentAccumulation();
             if (entry) entry.drawn = true;
         }
 
         // Composite the accumulated samples onto the drawing surface (premultiplied source-over) and free them.
         endAccumulation (options = {}) {
-            const entry = this.accumulationStack && this.accumulationStack.pop();
+            const entry = this.accumulationStack.pop();
             if (!entry) return false;
             const skin = entry.skin;
             const valid = entry.drawn && this._prepare(false, false) === skin &&
                 entry.buffer.width === this.width && entry.buffer.height === this.height;
             if (valid) {
-                const requestedOpacity = Number(options.opacity);
-                const opacity = Number.isFinite(requestedOpacity) ? Math.max(0, Math.min(1, requestedOpacity)) : 1;
-                if (!this.accumulationResolveProgram) {
-                    this.accumulationResolveProgram = this._createProgram(`
-                        precision highp float;
-                        varying vec2 v_uv;
-                        uniform sampler2D u_image;
-                        uniform float u_opacity;
-                        void main() {
-                            vec4 color = clamp(texture2D(u_image, v_uv), 0.0, 1.0);
-                            gl_FragColor = vec4(min(color.rgb, vec3(color.a)), color.a) * u_opacity;
-                        }
-                    `);
-                }
+                const opacity = normalizeOpacity(options.opacity);
                 gl.enable(gl.BLEND);
                 gl.blendEquation(gl.FUNC_ADD);
                 gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-                const target = skin._framebuffer.framebuffer || skin._framebuffer;
-                this.withProgramOverrides(null, () => this._render(this.accumulationResolveProgram, target,
-                    [{name: 'u_image', texture: entry.buffer.texture}], {u_opacity: opacity}, []));
+                this._render(this._internalProgram(ACCUMULATION_RESOLVE_SHADER), getSurfaceFramebuffer(skin),
+                    [{name: 'u_image', texture: entry.buffer.texture}], {u_opacity: opacity}, []);
                 this._markSkinChanged(skin);
                 this._restoreGLState();
             }
-            gl.deleteFramebuffer(entry.buffer.framebuffer);
-            gl.deleteTexture(entry.buffer.texture);
+            this._deleteBuffer(entry.buffer);
             return valid;
         }
 
         clearAccumulationStack () {
-            for (const entry of this.accumulationStack || []) {
-                gl.deleteFramebuffer(entry.buffer.framebuffer);
-                gl.deleteTexture(entry.buffer.texture);
+            for (const entry of this.accumulationStack) {
+                this._deleteBuffer(entry.buffer);
             }
             this.accumulationStack = [];
         }
@@ -979,10 +1016,8 @@ const createPenFXEngine = (gl, renderer) => {
             if (!entry) return false;
             const skin = this._prepare(false, false);
             if (!skin || entry.width !== this.width || entry.height !== this.height) return false;
-            const blendMode = String(options.blendMode || 'normal');
-            const blendIndex = Math.max(0, BLEND_MODES.indexOf(blendMode));
-            const requestedOpacity = Number(options.opacity);
-            const opacity = Number.isFinite(requestedOpacity) ? Math.max(0, Math.min(1, requestedOpacity)) : 1;
+            const blendIndex = getBlendIndex(options.blendMode);
+            const opacity = normalizeOpacity(options.opacity);
             this._render(this._program('groupOver'), this.framebuffers[0], [
                 {name: 'u_base', texture: skin._texture},
                 {name: 'u_effect', texture: entry.texture}
@@ -995,17 +1030,14 @@ const createPenFXEngine = (gl, renderer) => {
             const key = String(name || '').trim();
             const entry = this.renderPasses.get(key);
             if (!entry) return false;
-            gl.deleteFramebuffer(entry.framebuffer);
-            gl.deleteTexture(entry.texture);
+            this._deleteBuffer(entry);
             this.renderPasses.delete(key);
             return true;
         }
 
         clearRenderPasses () {
-            if (!(this.renderPasses instanceof Map)) return;
             for (const entry of this.renderPasses.values()) {
-                gl.deleteFramebuffer(entry.framebuffer);
-                gl.deleteTexture(entry.texture);
+                this._deleteBuffer(entry);
             }
             this.renderPasses.clear();
         }
@@ -1014,28 +1046,7 @@ const createPenFXEngine = (gl, renderer) => {
             const skin = this._prepare(false, false);
             if (!skin) return false;
             const source = this._createBufferTexture();
-            const hadOwnGetTexture = Object.prototype.hasOwnProperty.call(skin, 'getTexture');
-            const originalGetTexture = skin.getTexture;
-            const baselineTexture = skin._texture;
-            this.matteStack.push({
-                baselineFramebuffer: skin._framebuffer,
-                baselineTexture,
-                hadOwnGetTexture,
-                mask: null,
-                originalGetTexture,
-                skin,
-                source
-            });
-            skin._texture = source.texture;
-            skin._framebuffer = {
-                attachments: [source.texture],
-                framebuffer: source.framebuffer,
-                height: this.height,
-                width: this.width
-            };
-            if (!hadOwnGetTexture) skin.getTexture = () => baselineTexture;
-            this._clearTransparent(source.framebuffer);
-            this._restoreGLState();
+            this.matteStack.push({...this._stageSurface(skin, source), mask: null, source});
             return true;
         }
 
@@ -1046,13 +1057,7 @@ const createPenFXEngine = (gl, renderer) => {
             if (!skin || skin._texture !== source.texture) return false;
             const mask = this._createBufferTexture();
             entry.mask = mask;
-            skin._texture = mask.texture;
-            skin._framebuffer = {
-                attachments: [mask.texture],
-                framebuffer: mask.framebuffer,
-                height: this.height,
-                width: this.width
-            };
+            this._drawInto(skin, mask);
             this._clearTransparent(mask.framebuffer);
             this._restoreGLState();
             return true;
@@ -1064,9 +1069,7 @@ const createPenFXEngine = (gl, renderer) => {
             const {mask, skin, source} = entry;
             const stillStaged = Boolean(mask && skin) && skin._texture === mask.texture;
             if (stillStaged) {
-                skin._texture = entry.baselineTexture;
-                skin._framebuffer = entry.baselineFramebuffer;
-                this._restoreTextureGetter(skin, entry.hadOwnGetTexture, entry.originalGetTexture);
+                this._unstageSurface(entry);
                 if (this._prepare(false, false) === skin) {
                     const modes = ['alpha', 'luma', 'alpha inverted', 'luma inverted'];
                     const modeIndex = Math.max(0, modes.indexOf(String(options.mode || 'alpha').toLowerCase()));
@@ -1078,22 +1081,14 @@ const createPenFXEngine = (gl, renderer) => {
                     this._replaceSkin(skin, this.textures[0]);
                 }
             } else if (skin && (skin._texture === source.texture || (mask && skin._texture === mask.texture))) {
-                skin._texture = entry.baselineTexture;
-                skin._framebuffer = entry.baselineFramebuffer;
-                this._restoreTextureGetter(skin, entry.hadOwnGetTexture, entry.originalGetTexture);
+                this._unstageSurface(entry);
             }
-            gl.deleteFramebuffer(source.framebuffer);
-            gl.deleteTexture(source.texture);
+            this._deleteBuffer(source);
             if (mask) {
-                gl.deleteFramebuffer(mask.framebuffer);
-                gl.deleteTexture(mask.texture);
+                this._deleteBuffer(mask);
             }
             return stillStaged;
         }
-
-        
-
-        
 
         _restoreTextureGetter (skin, hadOwnGetTexture, originalGetTexture) {
             if (hadOwnGetTexture) {
@@ -1103,25 +1098,16 @@ const createPenFXEngine = (gl, renderer) => {
             }
         }
 
-        
-
-        
-
         clearGroupStack () {
-            if (!this.groupStack) return;
             for (let i = this.groupStack.length - 1; i >= 0; i--) {
                 const entry = this.groupStack[i];
                 const skin = entry.skin;
                 if (skin && skin._texture === entry.texture) {
-                    skin._texture = entry.baselineTexture;
-                    skin._framebuffer = entry.baselineFramebuffer;
-                    this._restoreTextureGetter(skin, entry.hadOwnGetTexture, entry.originalGetTexture);
+                    this._unstageSurface(entry);
                 }
-                gl.deleteFramebuffer(entry.framebuffer);
-                gl.deleteTexture(entry.texture);
+                this._deleteBuffer(entry);
                 if (entry.effectSource) {
-                    gl.deleteFramebuffer(entry.effectSource.framebuffer);
-                    gl.deleteTexture(entry.effectSource.texture);
+                    this._deleteBuffer(entry.effectSource);
                 }
             }
             this.groupStack.length = 0;
@@ -1129,20 +1115,15 @@ const createPenFXEngine = (gl, renderer) => {
         }
 
         clearMatteStack () {
-            if (!this.matteStack) return;
             for (let index = this.matteStack.length - 1; index >= 0; index--) {
                 const entry = this.matteStack[index];
                 const {mask, skin, source} = entry;
                 if (skin && (skin._texture === source.texture || (mask && skin._texture === mask.texture))) {
-                    skin._texture = entry.baselineTexture;
-                    skin._framebuffer = entry.baselineFramebuffer;
-                    this._restoreTextureGetter(skin, entry.hadOwnGetTexture, entry.originalGetTexture);
+                    this._unstageSurface(entry);
                 }
-                gl.deleteFramebuffer(source.framebuffer);
-                gl.deleteTexture(source.texture);
+                this._deleteBuffer(source);
                 if (mask) {
-                    gl.deleteFramebuffer(mask.framebuffer);
-                    gl.deleteTexture(mask.texture);
+                    this._deleteBuffer(mask);
                 }
             }
             this.matteStack.length = 0;
@@ -1199,7 +1180,7 @@ const createPenFXEngine = (gl, renderer) => {
         // Sample the pen attachment directly, then exchange ownership with a work attachment.
         // This removes the full-resolution input copy without a VM yield or a CPU readback.
         _directSinglePass (program, uniforms, integerUniforms, blendMode) {
-            const copyName = this.programOverrides && this.programOverrides.copy || 'copy';
+            const copyName = (this.programOverrides && this.programOverrides.copy) || 'copy';
             if (!this._canRenderDirectly(blendMode) || this.groupEffectScope === 'expanded' ||
                 String(this.programSources[copyName]).trim() !== this.baseProgramSources.copy.trim()) return false;
             const skin = this._prepare(false);
@@ -1208,15 +1189,20 @@ const createPenFXEngine = (gl, renderer) => {
             const output = this.textures[0];
             const group = this.groupStack.find(entry => entry.texture === source);
             const matte = this.matteStack.find(entry => entry.source.texture === source ||
-                entry.mask && entry.mask.texture === source);
+                (entry.mask && entry.mask.texture === source));
             const filter = group || matte ? gl.LINEAR : gl.NEAREST;
             let bounds = null;
             if (group && group.bounds) {
                 const padding = this._boundsPaddingFor(program, uniforms);
                 if (padding !== null && !group.bounds.length) return true;
-                if (padding !== null) bounds = [Math.max(0, group.bounds[0] - padding),
-                    Math.max(0, group.bounds[1] - padding), Math.min(this.width, group.bounds[2] + padding),
-                    Math.min(this.height, group.bounds[3] + padding)];
+                if (padding !== null) {
+                    bounds = [
+                        Math.max(0, group.bounds[0] - padding),
+                        Math.max(0, group.bounds[1] - padding),
+                        Math.min(this.width, group.bounds[2] + padding),
+                        Math.min(this.height, group.bounds[3] + padding)
+                    ];
+                }
             }
             gl.bindTexture(gl.TEXTURE_2D, source);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -1244,7 +1230,7 @@ const createPenFXEngine = (gl, renderer) => {
             gl.bindTexture(gl.TEXTURE_2D, output);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-            const target = skin._framebuffer.framebuffer || skin._framebuffer;
+            const target = getSurfaceFramebuffer(skin);
             gl.bindFramebuffer(gl.FRAMEBUFFER, target);
             gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, output, 0);
             gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffers[0]);
@@ -1269,14 +1255,17 @@ const createPenFXEngine = (gl, renderer) => {
         }
 
         _singlePass (program, uniforms, integerUniforms, blendMode) {
-            if (Object.prototype.hasOwnProperty.call(uniforms, 'u_mix') && this._isNoOp(uniforms.u_mix, blendMode)) return;
+            if (Object.prototype.hasOwnProperty.call(uniforms, 'u_mix') &&
+                this._isNoOp(uniforms.u_mix, blendMode)) return;
             if (this._directSinglePass(program, uniforms, integerUniforms, blendMode)) return;
             const skin = this._prepare();
             if (!skin) return;
             if (Object.prototype.hasOwnProperty.call(uniforms, 'u_resolution')) {
                 uniforms.u_resolution = this.resolution;
             }
-            this._renderEffect(skin, program, [{name: 'u_image', texture: this.textures[0]}], uniforms, integerUniforms, blendMode);
+            this._renderEffect(
+                skin, program, [{name: 'u_image', texture: this.textures[0]}], uniforms, integerUniforms, blendMode
+            );
         }
 
         // Reads a small premultiplied copy of the current effect input (the active group buffer, or the whole pen
@@ -1292,26 +1281,14 @@ const createPenFXEngine = (gl, renderer) => {
             let target = this.captureTarget;
             if (!target || target.width !== width || target.height !== height) {
                 if (target) {
-                    gl.deleteFramebuffer(target.framebuffer);
-                    gl.deleteTexture(target.texture);
+                    this._deleteBuffer(target);
                 }
-                const texture = gl.createTexture();
-                gl.bindTexture(gl.TEXTURE_2D, texture);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-                const framebuffer = gl.createFramebuffer();
-                gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-                gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-                target = this.captureTarget = {framebuffer, height, texture, width};
+                target = this.captureTarget = {...this._createTarget(width, height, gl.NEAREST), height, width};
             }
-            if (!this.captureProgram) this.captureProgram = this._createProgram(CAPTURE_SHADER);
             const pixels = new Uint8Array(width * height * 4);
             try {
-                this._render(this.captureProgram, target.framebuffer, [{name: 'u_image', texture: source}],
-                    {u_step: [1 / width, 1 / height]}, [], [width, height]);
+                this._render(this._internalProgram(CAPTURE_SHADER), target.framebuffer,
+                    [{name: 'u_image', texture: source}], {u_step: [1 / width, 1 / height]}, [], [width, height]);
                 gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
             } finally {
                 this._restoreGLState();
@@ -1330,17 +1307,6 @@ const createPenFXEngine = (gl, renderer) => {
                 const skin = this._prepare();
                 if (!skin) return;
                 this._ensureSecondaryBuffer();
-                if (!this.customGroupMaskProgram) this.customGroupMaskProgram = this._createProgram(`
-                    precision highp float;
-                    varying vec2 v_uv;
-                    uniform sampler2D u_image;
-                    uniform sampler2D u_mask;
-                    void main() {
-                        vec4 pixel = texture2D(u_image, v_uv);
-                        float alpha = min(pixel.a, texture2D(u_mask, v_uv).a);
-                        gl_FragColor = pixel.a > 0.0 ? pixel * (alpha / pixel.a) : vec4(0.0);
-                    }
-                `);
                 if (Object.prototype.hasOwnProperty.call(uniforms, 'u_resolution')) {
                     uniforms.u_resolution = this.resolution;
                 }
@@ -1349,18 +1315,18 @@ const createPenFXEngine = (gl, renderer) => {
                 this._render(this._program(name), this.framebuffers[1], [
                     {name: 'u_image', texture: this.textures[0]}
                 ], uniforms, integerUniforms || []);
-                const target = skin._framebuffer.framebuffer || skin._framebuffer;
-                this._render(this.customGroupMaskProgram, target, [
+                const target = getSurfaceFramebuffer(skin);
+                this._render(this._internalProgram(GROUP_MASK_SHADER), target, [
                     {name: 'u_image', texture: this.textures[1]},
                     {name: 'u_mask', texture: this.textures[0]}
                 ], {}, []);
-                if (!this._canRenderDirectly(blendMode)) {
+                if (this._canRenderDirectly(blendMode)) {
+                    this._markSkinChanged(skin);
+                } else {
                     this.withProgramOverrides(null, () => this._render(this._program('copy'), this.framebuffers[1], [
                         {name: 'u_image', texture: skin._texture}
                     ], {}, []));
                     this._finish(skin, this.textures[1], blendMode);
-                } else {
-                    this._markSkinChanged(skin);
                 }
                 return;
             }

@@ -82,6 +82,7 @@ describe('stamp bounds and transparent groups', () => {
         const {engine, skin} = result;
         engine._drawSurface = () => skin;
         engine._program = name => name;
+        engine.internalPrograms = new Map();
         engine._createProgram = jest.fn(() => 'group-mask');
         engine._ensureSecondaryBuffer = jest.fn();
         engine.textures.push('effect');

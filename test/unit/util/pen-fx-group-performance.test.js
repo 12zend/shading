@@ -8,7 +8,7 @@ const makeEngine = () => {
     };
     const engine = Object.create(createPenFXEngine(gl, {}).prototype);
     Object.assign(engine, {
-        width: 480, height: 360, groupStack: [], renderPasses: new Map(),
+        width: 480, height: 360, groupStack: [], groupBufferPool: [], renderPasses: new Map(),
         framebuffers: ['work-fb'], textures: ['work-texture']
     });
     const skin = {_texture: 'baseline', _framebuffer: {framebuffer: 'baseline-fb'}};
@@ -105,7 +105,7 @@ describe('Objects grouping GPU resource scaling', () => {
         expect(skin._texture).toBe('baseline');
         expect(Object.prototype.hasOwnProperty.call(skin, 'getTexture')).toBe(false);
         expect(engine._render).not.toHaveBeenCalled();
-        expect(engine.groupBufferPool || []).toHaveLength(0);
+        expect(engine.groupBufferPool).toHaveLength(0);
         engine.releaseLayer(layer);
         expect(engine.groupBufferPool).toHaveLength(1);
     });
