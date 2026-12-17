@@ -6,13 +6,13 @@ import {
     RENDERING_FILE_NAME,
     RENDERING_DEFAULT_FRAME_RATE,
     RENDERING_FORMATS,
-    RENDERING_MASTER_GAIN,
     RENDERING_MAX_FRAME_RATE
 } from './movie-asset-manager-constants';
 import {
     clamp,
     toNumber
 } from './movie-asset-manager-utils';
+import {getMasterGain, mixClipsInto} from './movie-audio-mix';
 import downloadBlob from './download-blob';
 
 const DEFAULT_AUDIO_SAMPLE_RATE = 48000;
@@ -49,59 +49,9 @@ const getRenderingAudioSampleRate = (audio, vm) => {
 };
 
 const createMixedAudioBuffer = (audioContext, clips, duration, sampleRate, masterGain = 1, startTime = 0) => {
-    const chunkStart = Math.round(startTime * sampleRate);
-    const frameCount = Math.max(1, Math.round(Math.max(0, duration) * sampleRate));
-    const mixed = audioContext.createBuffer(2, frameCount, sampleRate);
-    const left = mixed.getChannelData(0);
-    const right = mixed.getChannelData(1);
-
-    for (const clip of clips || []) {
-        const buffer = clip && clip.buffer;
-        if (!buffer || typeof buffer.getChannelData !== 'function') continue;
-        const sourceRate = normalizeAudioSampleRate(buffer.sampleRate) || sampleRate;
-        const sourceLeft = buffer.getChannelData(0);
-        const sourceRight = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : sourceLeft;
-        const playbackRate = Number(clip.playbackRate);
-        const safePlaybackRate = Number.isFinite(playbackRate) && playbackRate > 0 ? playbackRate : 1;
-        const sourceOffset = Math.max(0, Number(clip.offset) || 0) * sourceRate;
-        const startFrame = Math.max(0, Math.round((Number(clip.startTime) || 0) * sampleRate));
-        if (startFrame >= chunkStart + frameCount || sourceOffset >= sourceLeft.length) continue;
-
-        const naturalDuration = Math.max(0, (sourceLeft.length - sourceOffset) /
-            sourceRate / safePlaybackRate);
-        const requestedDuration = Number(clip.duration);
-        const clipDuration = Number.isFinite(requestedDuration) ?
-            Math.min(naturalDuration, Math.max(0, requestedDuration)) : naturalDuration;
-        const outputFrames = Math.min(
-            chunkStart + frameCount - startFrame,
-            Math.max(0, Math.ceil(clipDuration * sampleRate))
-        );
-        const pan = Math.max(-1, Math.min(1, Number(clip.pan) || 0));
-        const volume = Math.max(0, Math.min(1, Number(clip.volume) || 0)) * masterGain;
-        const leftGain = volume * (pan > 0 ? 1 - pan : 1);
-        const rightGain = volume * (pan < 0 ? 1 + pan : 1);
-
-        for (let outputIndex = Math.max(0, chunkStart - startFrame); outputIndex < outputFrames; outputIndex++) {
-            const sourcePosition = sourceOffset + ((outputIndex / sampleRate) * sourceRate * safePlaybackRate);
-            const firstIndex = Math.floor(sourcePosition);
-            if (firstIndex >= sourceLeft.length) break;
-            const secondIndex = Math.min(sourceLeft.length - 1, firstIndex + 1);
-            const interpolation = sourcePosition - firstIndex;
-            const sourceLeftSample = sourceLeft[firstIndex] +
-                ((sourceLeft[secondIndex] - sourceLeft[firstIndex]) * interpolation);
-            const sourceRightSample = sourceRight[firstIndex] +
-                ((sourceRight[secondIndex] - sourceRight[firstIndex]) * interpolation);
-            const destinationIndex = startFrame + outputIndex - chunkStart;
-            left[destinationIndex] += sourceLeftSample * leftGain;
-            right[destinationIndex] += sourceRightSample * rightGain;
-        }
-    }
-
-    // Keep the mix inside the range accepted by encoders and prevent hard-clipping from overlapping clips.
-    for (let index = 0; index < frameCount; index++) {
-        left[index] = Math.max(-1, Math.min(1, left[index]));
-        right[index] = Math.max(-1, Math.min(1, right[index]));
-    }
+    const sampleCount = Math.max(1, Math.round(Math.max(0, duration) * sampleRate));
+    const mixed = audioContext.createBuffer(2, sampleCount, sampleRate);
+    mixClipsInto(mixed.getChannelData(0), mixed.getChannelData(1), clips, {masterGain, sampleRate, startTime});
     return mixed;
 };
 
@@ -132,58 +82,6 @@ const MovieAssetManagerRenderExportMethods = {
     normalizeRenderingFormat (value) {
         const format = String(value || '').toLowerCase();
         return RENDERING_FORMATS.includes(format) ? format : 'mp4';
-    },
-
-    getRenderingMp4MimeType () {
-        // Kept for compatibility; mediabunny handles codec selection.
-        return 'video/mp4';
-    },
-
-    getRenderingAudioMasterGain (clips) {
-        if (!Array.isArray(clips) || clips.length === 0) return 1;
-        const events = [];
-        for (const clip of clips) {
-            const start = Math.max(0, toNumber(clip.startTime));
-            const offset = Math.max(0, toNumber(clip.offset));
-            const playbackRate = Math.max(Number.EPSILON, toNumber(clip.playbackRate, 1));
-            const bufferDuration = clip.buffer && Number(clip.buffer.duration);
-            const naturalDuration = Number.isFinite(bufferDuration) ?
-                Math.max(0, (bufferDuration - offset) / playbackRate) : Infinity;
-            const requestedDuration = Number(clip.duration);
-            const duration = Number.isFinite(requestedDuration) ?
-                Math.min(naturalDuration, Math.max(0, requestedDuration)) : naturalDuration;
-            const volume = clamp(toNumber(clip.volume, 1), 0, 1);
-            if (duration <= 0 || volume <= 0) continue;
-            events.push({change: volume, time: start});
-            events.push({change: -volume, time: start + duration});
-        }
-        events.sort((a, b) => (a.time - b.time) || (a.change - b.change));
-
-        let currentVolume = 0;
-        let maximumVolume = 0;
-        for (const event of events) {
-            currentVolume += event.change;
-            maximumVolume = Math.max(maximumVolume, currentVolume);
-        }
-        return maximumVolume > 1 ? RENDERING_MASTER_GAIN / maximumVolume : 1;
-    },
-
-    createRenderingAudioMaster (audioContext, destination, clips) {
-        const nodes = [];
-        let input = destination;
-
-        // Scale the entire mix linearly from the maximum simultaneous clip volume. Unlike compression or
-        // limiting, a constant gain preserves the original tone and dynamics.
-        const masterGain = this.getRenderingAudioMasterGain(clips);
-        if (masterGain < 1 && typeof audioContext.createGain === 'function') {
-            const gain = audioContext.createGain();
-            gain.gain.value = masterGain;
-            gain.connect(destination);
-            input = gain;
-            nodes.push(gain);
-        }
-
-        return {input, nodes};
     },
 
     async encodeRenderingFrames (frames, framerate, audio, format = 'mp4', options = {}) {
@@ -283,7 +181,7 @@ const MovieAssetManagerRenderExportMethods = {
 
             let audioFramesWritten = 0;
             const totalAudioFrames = Math.max(1, Math.ceil(duration * audioSampleRate));
-            const masterGain = audioSource ? this.getRenderingAudioMasterGain(audio.clips) : 1;
+            const masterGain = audioSource ? getMasterGain(audio.clips) : 1;
             const addAudioUntil = async time => {
                 if (!audioSource) return;
                 const end = Math.min(totalAudioFrames, Math.round(time * audioSampleRate));
@@ -373,9 +271,6 @@ const MovieAssetManagerRenderExportMethods = {
             } finally {
                 captureCanvas.width = 0;
                 captureCanvas.height = 0;
-                if (audio && audio.ownsContext && audio.context && typeof audio.context.close === 'function') {
-                    await audio.context.close();
-                }
             }
         });
         return result;
@@ -391,7 +286,12 @@ const MovieAssetManagerRenderExportMethods = {
             const framerate = this.normalizeRenderingFramerate(requestedFramerate);
             const format = this.normalizeRenderingFormat(requestedFormat) === 'webm' ? 'webm' : 'mp4';
             const audio = await this.decodeRenderingAudio(target, requestedSound, framerate);
-            const blob = await this.encodeRenderingFrames(frames, framerate, audio, format, options);
+            let blob;
+            try {
+                blob = await this.encodeRenderingFrames(frames, framerate, audio, format, options);
+            } finally {
+                this.closeOwnedAudioContext(audio);
+            }
             const filename = format === 'webm' ? 'rendering.webm' : RENDERING_FILE_NAME;
             downloadBlob(filename, blob);
             this.emit('renderingExported', {
@@ -461,50 +361,13 @@ const MovieAssetManagerRenderExportMethods = {
         if (!audio || !Array.isArray(audio.clips) || !audio.clips.length) {
             throw new Error('Add a timeline audio event or select a rendering sound before exporting audio.');
         }
-        const sampleRate = Math.max(8000, ...audio.clips.map(clip => (
-            toNumber(clip.buffer && clip.buffer.sampleRate, 48000)
-        )));
-        const frameCount = Math.max(1, Math.ceil(Math.max(0, duration) * sampleRate));
-        const left = new Float32Array(frameCount);
-        const right = new Float32Array(frameCount);
-        const masterGain = this.getRenderingAudioMasterGain(audio.clips);
-        for (const clip of audio.clips) {
-            const buffer = clip.buffer;
-            if (!buffer || typeof buffer.getChannelData !== 'function') continue;
-            const sourceRate = toNumber(buffer.sampleRate, sampleRate);
-            const sourceLeft = buffer.getChannelData(0);
-            const sourceRight = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : sourceLeft;
-            const startFrame = Math.max(0, Math.round(toNumber(clip.startTime) * sampleRate));
-            const playbackRate = Math.max(Number.EPSILON, toNumber(clip.playbackRate, 1));
-            const sourceOffset = Math.max(0, toNumber(clip.offset) * sourceRate);
-            const requestedDuration = Number(clip.duration);
-            const naturalDuration = Math.max(0, (sourceLeft.length - sourceOffset) / sourceRate / playbackRate);
-            const clipDuration = Number.isFinite(requestedDuration) ?
-                Math.min(naturalDuration, Math.max(0, requestedDuration)) : naturalDuration;
-            const outputFrames = Math.min(frameCount - startFrame, Math.ceil(clipDuration * sampleRate));
-            const pan = clamp(toNumber(clip.pan), -1, 1);
-            const volume = clamp(toNumber(clip.volume, 1), 0, 1) * masterGain;
-            const leftGain = volume * (pan > 0 ? 1 - pan : 1);
-            const rightGain = volume * (pan < 0 ? 1 + pan : 1);
-            for (let outputIndex = 0; outputIndex < outputFrames; outputIndex++) {
-                const sourcePosition = sourceOffset + ((outputIndex / sampleRate) * sourceRate * playbackRate);
-                const firstIndex = Math.floor(sourcePosition);
-                if (firstIndex >= sourceLeft.length) break;
-                const secondIndex = Math.min(sourceLeft.length - 1, firstIndex + 1);
-                const progress = sourcePosition - firstIndex;
-                const leftSample = sourceLeft[firstIndex] +
-                    ((sourceLeft[secondIndex] - sourceLeft[firstIndex]) * progress);
-                const rightSample = sourceRight[firstIndex] +
-                    ((sourceRight[secondIndex] - sourceRight[firstIndex]) * progress);
-                left[startFrame + outputIndex] += leftSample * leftGain;
-                right[startFrame + outputIndex] += rightSample * rightGain;
-            }
-        }
-        // Prevent hard-clipping from overlapping loud clips, same as createMixedAudioBuffer.
-        for (let index = 0; index < frameCount; index++) {
-            left[index] = Math.max(-1, Math.min(1, left[index]));
-            right[index] = Math.max(-1, Math.min(1, right[index]));
-        }
+        const sampleRate = audio.clips.reduce((highest, clip) => (
+            Math.max(highest, toNumber(clip.buffer && clip.buffer.sampleRate, DEFAULT_AUDIO_SAMPLE_RATE))
+        ), 8000);
+        const sampleCount = Math.max(1, Math.ceil(Math.max(0, duration) * sampleRate));
+        const left = new Float32Array(sampleCount);
+        const right = new Float32Array(sampleCount);
+        mixClipsInto(left, right, audio.clips, {masterGain: getMasterGain(audio.clips), sampleRate});
         const buffer = await WavEncoder.encode({channelData: [left, right], sampleRate});
         return new Blob([buffer], {type: 'audio/wav'});
     },
@@ -513,7 +376,12 @@ const MovieAssetManagerRenderExportMethods = {
         const framerate = this.normalizeRenderingFramerate(requestedFramerate);
         const audio = await this.decodeRenderingAudio(target, requestedSound, framerate);
         const duration = this.renderingFrames.length / framerate;
-        const blob = await this.encodeRenderingAudioWav(audio, duration);
+        let blob;
+        try {
+            blob = await this.encodeRenderingAudioWav(audio, duration);
+        } finally {
+            this.closeOwnedAudioContext(audio);
+        }
         downloadBlob('rendering-audio.wav', blob);
         this.emit('renderingExported', {blob, format: 'audio-wav'});
         return blob;

@@ -7,6 +7,7 @@ import {
     copyArrayBuffer,
     toNumber
 } from './movie-asset-manager-utils';
+import {mergeContiguousClips, shiftClipsToRange} from './movie-audio-mix';
 
 const MovieAssetManagerSoundExportMethods = {
     renderAndExportTimeline (options = {}) {
@@ -80,7 +81,9 @@ const MovieAssetManagerSoundExportMethods = {
     },
 
     playSoundAtFrame (args, util) {
-        if (!this.timeline.playing || !util || !util.target) return;
+        // An export records without playing: only `recording` is set while it renders.
+        if (!this.timeline.playing && !this.timeline.recording) return;
+        if (!util || !util.target) return;
         if (util.thread && util.thread.objectSuppressSound) return;
         if (!(this.playedTimelineSoundBlocks instanceof Set)) this.playedTimelineSoundBlocks = new Set();
         if (!Array.isArray(this.renderingSoundEvents)) this.renderingSoundEvents = [];
@@ -146,9 +149,9 @@ const MovieAssetManagerSoundExportMethods = {
             util.thread.peekStack() : `${sound.name}:${requestedTime}`;
         const key = `${util.target.id}:${blockId}`;
 
-        // A render-frame script runs again on every frame. During timeline playback, let each block start once
-        // so the sound can continue in real time instead of being restarted on every VM step.
-        if (this.timeline.playing) {
+        // A render-frame script runs again on every frame. Let each block start once per playback or export, so the
+        // sound continues in real time instead of being restarted on every frame.
+        if (this.timeline.playing || this.timeline.recording) {
             if (this.playedTimelineSoundBlocks.has(key)) return;
             this.playedTimelineSoundBlocks.add(key);
         }
@@ -507,12 +510,6 @@ const MovieAssetManagerSoundExportMethods = {
         if (this.objectVideoAudioSeen instanceof Set) this.objectVideoAudioSeen.clear();
     },
 
-    getTimelineSounds () {
-        const target = this.runtime.targets.find(item => item.isOriginal && !item.isStage);
-        return target && target.sprite && Array.isArray(target.sprite.sounds) ?
-            target.sprite.sounds.map(sound => sound.name) : [];
-    },
-
     captureRenderingFrame () {
         if (typeof document === 'undefined') {
             throw new Error('Rendering frames are only available in a browser.');
@@ -544,7 +541,8 @@ const MovieAssetManagerSoundExportMethods = {
         const frame = this.renderingFrameStore.capture(this.captureRenderingFrame());
         this.renderingFrameWrite = frame.ready;
         this.renderingFrames.push(frame);
-        const frameIndex = Number.isFinite(Number(this.timeline.renderFrameIndex)) ?
+        // Frames added by the legacy block are numbered in order; renderFrameIndex is left over from the last export.
+        const frameIndex = this.timeline.recording ?
             Number(this.timeline.renderFrameIndex) : this.renderingFrames.length - 1;
         this.renderingFrameNumbers.push(frameIndex);
         if (!(this.renderingFrameCache instanceof Map)) this.renderingFrameCache = new Map();
@@ -602,81 +600,70 @@ const MovieAssetManagerSoundExportMethods = {
         return Array.isArray(sounds) ? sounds.find(sound => sound && sound.name === name) || null : null;
     },
 
-    async decodeRenderingSound (sound, preferredAudio) {
-        const data = sound && sound.asset && sound.asset.data;
-        if (!data) return null;
-
+    // Decode with the project's audio engine, or with Web Audio when it does not accept the data.
+    async decodeAudioAsset (data, preferredAudio) {
         const audioEngine = this.runtime.audioEngine;
         if (audioEngine && typeof audioEngine.decodeSoundPlayer === 'function') {
-            const player = await audioEngine.decodeSoundPlayer({data: data});
-            if (player && player.buffer) {
-                return {
-                    buffer: player.buffer,
-                    context: audioEngine.audioContext,
-                    ownsContext: false
-                };
+            try {
+                const player = await audioEngine.decodeSoundPlayer({data});
+                if (player && player.buffer) {
+                    return {buffer: player.buffer, context: audioEngine.audioContext, ownsContext: false};
+                }
+            } catch (error) {
+                // Scratch audio does not accept every container, such as videos; Web Audio may still decode it.
             }
         }
 
-        let context = preferredAudio && preferredAudio.context;
-        if (!context) context = audioEngine && audioEngine.audioContext;
+        let context = (preferredAudio && preferredAudio.context) || (audioEngine && audioEngine.audioContext);
         let ownsContext = false;
-        if (!context && typeof window !== 'undefined') {
-            const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
-            if (AudioContextConstructor) {
-                context = new AudioContextConstructor();
-                ownsContext = true;
-            }
+        const AudioContextConstructor = typeof window === 'undefined' ? null :
+            window.AudioContext || window.webkitAudioContext;
+        if (!context && AudioContextConstructor) {
+            context = new AudioContextConstructor();
+            ownsContext = true;
         }
         if (!context || typeof context.decodeAudioData !== 'function') {
             throw new Error('Audio export is not supported in this browser.');
         }
-        const buffer = await context.decodeAudioData(copyArrayBuffer(data));
-        return {buffer, context, ownsContext};
+        try {
+            const buffer = await context.decodeAudioData(copyArrayBuffer(data));
+            return {buffer, context, ownsContext};
+        } catch (error) {
+            this.closeOwnedAudioContext({context, ownsContext});
+            throw error;
+        }
+    },
+
+    // Close the context of decoded audio if the export created it; the audio engine's context is left running.
+    closeOwnedAudioContext (audio) {
+        if (!audio || !audio.ownsContext || !audio.context || typeof audio.context.close !== 'function') return;
+        Promise.resolve(audio.context.close()).catch(() => {});
+    },
+
+    decodeRenderingSound (sound, preferredAudio) {
+        const data = sound && sound.asset && sound.asset.data;
+        return data ? this.decodeAudioAsset(data, preferredAudio) : null;
     },
 
     async decodeRenderingVideoAudio (video, preferredAudio) {
         const data = video && video.asset && video.asset.data;
         if (!data) return null;
-        const audioEngine = this.runtime.audioEngine;
-        if (audioEngine && typeof audioEngine.decodeSoundPlayer === 'function') {
-            try {
-                const player = await audioEngine.decodeSoundPlayer({data: data});
-                if (player && player.buffer) {
-                    return {
-                        buffer: player.buffer,
-                        context: audioEngine.audioContext,
-                        ownsContext: false
-                    };
-                }
-            } catch (error) {
-                // Video containers are not accepted by every Scratch audio decoder; Web Audio may still decode it.
-            }
-        }
-
-        let context = preferredAudio && preferredAudio.context;
-        if (!context) context = audioEngine && audioEngine.audioContext;
-        let ownsContext = false;
-        if (!context && typeof window !== 'undefined') {
-            const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
-            if (AudioContextConstructor) {
-                context = new AudioContextConstructor();
-                ownsContext = true;
-            }
-        }
-        if (!context || typeof context.decodeAudioData !== 'function') return null;
         try {
-            const buffer = await context.decodeAudioData(copyArrayBuffer(data));
-            return {buffer, context, ownsContext};
+            return await this.decodeAudioAsset(data, preferredAudio);
         } catch (error) {
-            if (ownsContext && typeof context.close === 'function') {
-                const closePromise = context.close();
-                if (closePromise && typeof closePromise.catch === 'function') closePromise.catch(() => {});
-            }
+            // A video without an audio track cannot be decoded. It is exported silent.
             return null;
         }
     },
 
+    /**
+     * Decode every sound event recorded while the frames were rendered.
+     * @param {object} target sprite that holds the legacy timeline sound.
+     * @param {string} requestedSound name of the legacy timeline sound, if the project has one.
+     * @param {number} framerate frame rate of the export.
+     * @returns {Promise<?object>} `{clips, context, ownsContext}` with clips as described in movie-audio-mix.js, timed
+     *     from the first exported frame, or null when the export is silent.
+     */
     async decodeRenderingAudio (target, requestedSound, framerate) {
         const clips = [];
         const legacySound = this.getRenderingSound(target, requestedSound);
@@ -731,16 +718,16 @@ const MovieAssetManagerSoundExportMethods = {
             }
             decodedClips.push(decodedClip);
         }
-        if (!sharedAudio || !decodedClips.length) {
-            if (sharedAudio && sharedAudio.ownsContext && sharedAudio.context &&
-                typeof sharedAudio.context.close === 'function') {
-                const closePromise = sharedAudio.context.close();
-                if (closePromise && typeof closePromise.catch === 'function') closePromise.catch(() => {});
-            }
+        // Frame numbers count from the start of the timeline, but the movie starts at the first exported frame.
+        const firstFrame = this.renderingFrameNumbers && this.renderingFrameNumbers.length ?
+            this.renderingFrameNumbers[0] : 0;
+        const movieClips = mergeContiguousClips(shiftClipsToRange(decodedClips, firstFrame / framerate));
+        if (!movieClips.length) {
+            this.closeOwnedAudioContext(sharedAudio);
             return null;
         }
         return {
-            clips: decodedClips,
+            clips: movieClips,
             context: sharedAudio.context,
             ownsContext: sharedAudio.ownsContext
         };

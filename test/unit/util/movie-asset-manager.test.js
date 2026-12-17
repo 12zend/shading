@@ -1246,10 +1246,10 @@ describe('MovieAssetManager rendering performance', () => {
         manager.timeline.recording = true;
         manager.timeline.renderFrameIndex = 12;
 
-        manager.playSoundAtTime({SOUND_MENU: 'Beat', TIME: 0.25}, {
-            target,
-            thread: {peekStack: () => 'play-at-time'}
-        });
+        const util = {target, thread: {peekStack: () => 'play-at-time'}};
+        manager.playSoundAtTime({SOUND_MENU: 'Beat', TIME: 0.25}, util);
+        manager.timeline.renderFrameIndex = 13;
+        manager.playSoundAtTime({SOUND_MENU: 'Beat', TIME: 0.25}, util);
 
         expect(manager.renderingSoundEvents).toEqual([{
             dedupeKey: 'main:play-at-time',
@@ -1374,7 +1374,7 @@ describe('MovieAssetManager rendering performance', () => {
             volume: 75
         };
         manager.runtime._primitives.sound_play = playSound;
-        manager.timeline.playing = true;
+        manager.timeline.playing = false;
         manager.timeline.recording = true;
         manager.timeline.renderFrameIndex = 12;
 
@@ -1422,6 +1422,38 @@ describe('MovieAssetManager rendering performance', () => {
             startTime: 0.5,
             volume: 0.75
         }]);
+    });
+
+    test('times the audio of a partial export from its first frame', async () => {
+        const manager = makeTimelineManager();
+        const song = {name: 'Song'};
+        const beat = {name: 'Beat'};
+        const buffer = {duration: 10};
+        const target = {sprite: {sounds: [song]}};
+        manager.renderingFrameNumbers = [60, 61, 62];
+        manager.renderingSoundEvents = [{frame: 61, sound: beat, offset: 0}];
+        manager.decodeRenderingSound = jest.fn(async () => ({buffer, context: {}, ownsContext: false}));
+
+        const audio = await manager.decodeRenderingAudio(target, 'Song', 30);
+
+        expect(audio.clips).toHaveLength(2);
+        // The song has been playing since the start of the timeline.
+        expect(audio.clips[0]).toMatchObject({offset: 2, startTime: 0});
+        expect(audio.clips[1].offset).toBe(0);
+        expect(audio.clips[1].startTime).toBeCloseTo(1 / 30);
+    });
+
+    test('numbers frames added outside an export in order', () => {
+        const manager = makeTimelineManager();
+        manager.renderingFrameNumbers = [];
+        manager.timeline.renderFrameIndex = 300;
+        manager.captureRenderingFrame = jest.fn(() => ({}));
+        manager.renderingFrameStore = {capture: jest.fn(() => ({ready: Promise.resolve()}))};
+
+        manager.addRenderingFrame();
+        manager.addRenderingFrame();
+
+        expect(manager.renderingFrameNumbers).toEqual([0, 1]);
     });
 
     test('decodes a 198-second ranged sound once for all 5940 recorded frames', async () => {
@@ -1479,46 +1511,6 @@ describe('MovieAssetManager rendering performance', () => {
         expect(manager.decodeRenderingSound).toHaveBeenCalledTimes(2);
         expect(manager.decodeRenderingVideoAudio).toHaveBeenCalledTimes(1);
         expect(audio.clips).toHaveLength(4);
-    });
-
-    test('turns down the entire rendering mix when audio clips overlap', () => {
-        const manager = makeTimelineManager();
-        const destination = {};
-        const gain = {
-            connect: jest.fn(),
-            gain: {value: 1}
-        };
-        const context = {
-            createGain: jest.fn(() => gain)
-        };
-
-        const clips = [
-            {buffer: {duration: 2}, offset: 0, playbackRate: 1, startTime: 0},
-            {buffer: {duration: 2}, offset: 0, playbackRate: 1, startTime: 1}
-        ];
-        const master = manager.createRenderingAudioMaster(context, destination, clips);
-
-        expect(master.input).toBe(gain);
-        expect(master.nodes).toEqual([gain]);
-        expect(gain.gain.value).toBeCloseTo(0.445625);
-        expect(gain.connect).toHaveBeenCalledWith(destination);
-    });
-
-    test('does not alter rendering audio when clips do not overlap', () => {
-        const manager = makeTimelineManager();
-        const destination = {};
-        const context = {
-            createGain: jest.fn()
-        };
-        const clips = [
-            {buffer: {duration: 1}, offset: 0, playbackRate: 1, startTime: 0},
-            {buffer: {duration: 1}, offset: 0, playbackRate: 1, startTime: 1}
-        ];
-
-        const master = manager.createRenderingAudioMaster(context, destination, clips);
-
-        expect(master).toEqual({input: destination, nodes: []});
-        expect(context.createGain).not.toHaveBeenCalled();
     });
 
     test('restarts and stops the selected sound when seeking and pausing', () => {
@@ -3814,12 +3806,13 @@ describe('MovieAssetManager rendering performance', () => {
         }
     });
 
-    test('records Objects video audio once with project volume and a forced export end', async () => {
+    test('records Objects video audio for each drawn frame with project volume', async () => {
         const manager = makeManager();
         const target = makeTarget();
         const video = {assetId: 'video', duration: 6};
         const buffer = {duration: 6};
-        manager.timeline = {recording: true, renderFrameIndex: 30};
+        manager.timeline = {framerate: 30, recording: true, renderFrameIndex: 30};
+        manager.renderingFrameNumbers = [0];
         manager.runtime.audioEngine = {inputNode: {gain: {value: 0.5}}};
         manager.renderingSoundEvents = [];
         manager.playedTimelineSoundBlocks = new Set();
@@ -3830,8 +3823,8 @@ describe('MovieAssetManager rendering performance', () => {
         manager.recordObjectVideoAudio(target, video, configuration, playback, 1);
 
         expect(manager.renderingSoundEvents).toEqual([{
-            dedupeKey: 'object-video:target:draw-video',
-            duration: 1.5,
+            dedupeKey: 'object-video:target:draw-video:30',
+            duration: 1 / 30,
             frame: 30,
             offset: 0,
             playbackRate: 2,
@@ -3839,15 +3832,22 @@ describe('MovieAssetManager rendering performance', () => {
             volume: 30
         }]);
 
+        for (let frame = 31; frame <= 75; frame++) {
+            manager.timeline.renderFrameIndex = frame;
+            const time = frame / 30;
+            manager.recordObjectVideoAudio(
+                target, video, configuration, {...playback, mediaTime: (time - 1) * 2}, time
+            );
+        }
         manager.decodeRenderingVideoAudio = jest.fn(() => Promise.resolve({
             buffer,
             context: {},
             ownsContext: false
         }));
         const audio = await manager.decodeRenderingAudio(null, '', 30);
-        expect(audio.clips).toEqual([{
+        expect(audio.clips.filter(clip => clip.duration > 0)).toEqual([{
             buffer,
-            duration: 1.5,
+            duration: expect.closeTo(1.5),
             offset: 0,
             pan: 0,
             playbackRate: 2,

@@ -610,18 +610,18 @@ const MovieAssetManagerObjectMethods = {
         };
     },
 
+    // Record the audio of the exported frame. Like ranged sounds, a video is heard only on the frames that draw it.
     recordObjectVideoAudio (target, video, configuration, playback, currentTime) {
         const volume = playback.volume * this.getProjectVolume();
         if (!this.timeline || !this.timeline.recording || volume <= 0) return;
-        if (!(this.playedTimelineSoundBlocks instanceof Set)) this.playedTimelineSoundBlocks = new Set();
-        if (!Array.isArray(this.renderingSoundEvents)) this.renderingSoundEvents = [];
-        const key = `object-video:${this.getObjectVideoPlaybackKey(target, configuration)}`;
+        const frame = this.timeline.renderFrameIndex;
+        const key = `object-video:${this.getObjectVideoPlaybackKey(target, configuration)}:${frame}`;
         if (this.playedTimelineSoundBlocks.has(key)) return;
         this.playedTimelineSoundBlocks.add(key);
         this.renderingSoundEvents.push({
             dedupeKey: key,
-            duration: Math.max(0, playback.end - currentTime),
-            frame: this.timeline.renderFrameIndex,
+            duration: clamp(playback.end - currentTime, 0, 1 / this.timeline.framerate),
+            frame,
             offset: this.getVideoSourceTimeAtTime(video, playback.mediaTime),
             playbackRate: playback.speed,
             video,

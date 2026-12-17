@@ -492,7 +492,9 @@ UI からの `renderAndExportTimeline` は UI 用の非同期 API であり、Sc
 
 ### 9.2 音声エンコード
 
-- 音声は Web Audio の BufferSource として frame／clip から構築する。
+- 音声は `movie-audio-mix.js` の純粋関数でサンプル単位にミックスする。MP4、WebM、WAV は同じ経路を使う。
+- 音声の時刻は、書き出した最初の frame を 0 秒とする。出力範囲より前から鳴っている音は途中から始める。
+- 範囲を持つ音声とビデオ音声は frame ごとに記録し、連続する断片をミックス前に 1 つの clip へ結合する。
 - playback rate、offset、duration、volume、pan、pitch を反映する。
 - 同時発音の合計音量が 1 を超える場合、音色とダイナミクスを変えない定数 gain で全体を縮小する。
 - encoder 前の master gain は `0.8912509381337456`（-1 dBFS headroom）を基本値とする。
