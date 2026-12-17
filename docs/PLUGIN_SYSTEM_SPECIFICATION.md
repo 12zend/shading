@@ -6,7 +6,8 @@
 
 - 対象コード: `src/lib/plugins/`、`src/containers/plugin-host.jsx`、`src/containers/plugins-tab.jsx`、
   `src/components/plugin-*`、`src/playground/install.jsx`、`scripts/build-official-plugins.cjs`、
-  および PenFX 側の `scratch-vm/src/lib/pen-fx/custom-shaders.js`、`scratch-render/src/pen-fx/engine.js`
+  および受け口となる `scratch-vm/src/lib/pen-fx/custom-shaders.js`、`scratch-vm/src/lib/pen-fx/shader-package.js`、
+  `scratch-vm/src/lib/block-contributions.js`、`scratch-render/src/pen-fx/engine.js`
 - 公式プラグイン本体: 別リポジトリ [12zend/shading-plugins](https://github.com/12zend/shading-plugins)
 
 ## 1. 概要
@@ -523,6 +524,7 @@ webpack の別エントリ `install`（`install.html`）。開発サーバーと
     近傍だけを読むプログラムの余白（グループ化されたエフェクトを描画範囲内だけで処理するため）。
   - `registerEngineExtension({methods, onResize})`: 既存・将来の全 Engine クラスにメソッドを追加。
     `onResize` は作業バッファ再作成時に呼ばれる。
+- `scratch-vm/src/lib/pen-fx/shader-package.js`: パッケージ形式の検証と zip の読み込み。
 - `scratch-vm/src/lib/pen-fx/custom-shaders.js`
   - `registerPluginPackage(package, options)`: `shading.app/penfx-shader` 形式のパッケージを信頼済み（`trusted`）として
     Looks カテゴリに追加。`order`、`label`、`menuNamespace`（旧メニュー名 `penfx_menu_shader_penfx_builtins_*` の維持）、
@@ -530,6 +532,9 @@ webpack の別エントリ `install`（`install.html`）。開発サーバーと
     シェーダーとの id 衝突はエラー。
   - `addToolboxContribution({id, order, label, blocks, menus})`: 任意のブロック定義を Looks に追加。
   - `getPluginOpcodes()`: プラグイン id → 提供 opcode（`penfx_` なし）。参照の収集と旧 opcode 判定に使用。
+
+Objects と Simulation のカテゴリーへのブロック追加は、`scratch-vm/src/lib/block-contributions.js` の
+`BlockContributions` が共通で扱います。
 
 ## 14. テスト
 

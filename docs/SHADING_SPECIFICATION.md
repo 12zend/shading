@@ -3,12 +3,12 @@
 ## 1. 文書の位置付け
 
 - 基準日: 2026-08-27
-- 対象: `/Users/kobajin/Desktop/shading` の現行実装
+- 対象: このリポジトリの現行実装
 - 本書でいう「現行ブロック」は、`src/lib/make-toolbox-xml.js` が生成する現在のツールボックスに表示されるブロックを指す。
 - `getInfo()`、VM の primitive 登録、コンパイラー互換登録に残っているだけのブロックは、現行ブロックに含めない。
 - 非表示ブロックは、既存プロジェクトの読み込み・実行・再保存に必要な範囲でのみ互換性を維持する。
 
-現行パレットとランタイム登録は別の層である。Movie の旧 Looks ブロックと旧 Objects ブロックは読み込みのために登録されていても、現在のユーザー向け機能一覧には含めない。My Blocks Shader は削除され、Custom Shader（PenFX）がメインのシェーダー機能となる。
+現行パレットとランタイム登録は別の層である。Movie の旧 Looks ブロックと旧 Objects ブロックは読み込みのために登録されていても、現在のユーザー向け機能一覧には含めない。My Blocks Shader と My Blocks Scene は削除され、Custom Shader（PenFX）がメインのシェーダー機能となる。
 
 ## 2. システム概要
 
@@ -39,7 +39,6 @@ MovieAssetManager ── PenFX compositor ── Movie framebuffer
 - Movie easing (`operator_easing`)
 - `MovieAssetManager`
 - PenFX
-- My Blocks Scene のコンパイラーと PenFX カスタムシェーダー経路
 
 `src/containers/blocks.jsx` は Scratch Blocks 側のブロック定義、Objects のカスタム UI、PenFX のカスタム UI の動的カテゴリ登録を行う。
 
@@ -93,7 +92,7 @@ VM ごとに 1 個の `MovieAssetManager` を持つ。主な責務は次のと�
 
 | 表示カテゴリ | 実装上の ID | 内容 |
 | --- | --- | --- |
-| Objects | `objects` | オブジェクト描画、合成、時間レポーター、ライト |
+| Objects | `objects` | 消去、オブジェクト描画、合成、時間 |
 | Looks | `penfx` | PenFX。標準 Looks ではなく、PenFX の動的カテゴリ |
 | Camera | `motion` | カメラ操作とカメラレポーター |
 | Events | `events` | `initialize`、`render frame`、通常のブロードキャスト |
@@ -103,9 +102,8 @@ VM ごとに 1 個の `MovieAssetManager` を持つ。主な責務は次のと�
 | Operators | `operators` | Scratch の演算子と `easing` |
 | Variables | `data` | Scratch の変数・リスト |
 | My Blocks | `procedures` | Scratch の通常のカスタムブロック |
-| My Blocks Scene | `myBlocksScene` | `scene(vec3 p)` を定義する動的カスタムブロック |
 
-標準の `looks` カテゴリは現在の Movie ツールボックスでは表示しない。古い opcode の読み込み処理は別途維持する。`Pen` は削除し、消去と現在のスプライトの描画をレイヤーカテゴリーへ移した。`My Blocks Scene` は表示する。`My Blocks Shader` は削除され、Custom Shader（PenFX の `Import shader`）がメインとなる。
+標準の `looks` カテゴリは現在の Movie ツールボックスでは表示しない。古い opcode の読み込み処理は別途維持する。`Pen` は削除し、消去と現在のスプライトの描画をレイヤーカテゴリーへ移した。`My Blocks Scene` と `My Blocks Shader` は削除され、Custom Shader（PenFX の `Import shader`）がメインとなる。
 
 ### 3.2 Objects
 
@@ -113,6 +111,8 @@ VM ごとに 1 個の `MovieAssetManager` を持つ。主な責務は次のと�
 
 | Opcode | 表示内容・役割 |
 | --- | --- |
+| `objects_clear` | 描画済みの内容をすべて消す |
+| `objects_drawSprite` | 現在のスプライトを描画する |
 | `objects_draw` | `layer`（レイヤー）ブロック。コスチューム、コスチュームグループ、ビデオ、テキスト、モデルを描画し、音声を再生する |
 | `objects_shape` | 多角形・星・曲線星・花形などの手続き型シェイプを描画。`objects_draw` の直下に表示 |
 | `objects_arc` | 円弧を描画。`objects_draw` の直下に表示 |
@@ -127,15 +127,8 @@ VM ごとに 1 個の `MovieAssetManager` を持つ。主な責務は次のと�
 | `objects_composite` | 不透明度とブレンドモードをサブスタックへ適用 |
 | `objects_scene` | 子 Objects を同一 3D シーン・深度バッファで評価 |
 | `objects_timeWithin` | 現在時刻が指定範囲内かを返す |
-| `objects_timelineTime` | Movie タイムラインの現在時刻を秒で返す |
 | `objects_keyframeTime` | 1 始まりのキーフレーム番号から時刻を返す |
-| `objects_leftKeyframeTime` | 2 つのキーフレーム時刻の早い方を返す |
-| `objects_posterizeTime` | 時間を指定 FPS の刻みに量子化して返す |
-| `objects_interpolateColor` | 2 色を時間範囲と easing で補間 |
 | `objects_pass` | パス文字列を評価し、指定時刻の x/y 成分を返す |
-| `looks_clearlight` | ユーザー定義ライトを全消去。opcode は旧 ID のまま |
-| `looks_addpointlight` | 点光源を追加。opcode は旧 ID のまま |
-| `looks_addlight` | スポット光源を追加。opcode は旧 ID のまま |
 
 #### `objects_draw` の入力
 
@@ -267,7 +260,7 @@ PenFX は `penfx` extension として登録され、ツールボックス上で�
 
 ### 4.3 Custom shader package
 
-詳細な package 形式、manifest、GLSL 制約、version 2 adapter、サイズ制限は [`PENFX_SHADER_PACKAGES.md`](/Users/kobajin/Desktop/shading/docs/PENFX_SHADER_PACKAGES.md) を正とする。
+詳細な package 形式、manifest、GLSL 制約、version 2 adapter、サイズ制限は [`PENFX_SHADER_PACKAGES.md`](PENFX_SHADER_PACKAGES.md) を正とする。
 
 要点は次のとおり。
 
@@ -413,7 +406,6 @@ frame graph は Scene、Draw、Group、Composite、Transform ノードで構成�
 - Camera カテゴリでカメラを操作する。
 - Objects の `draw` で `model` 資産を選択し、位置・回転・スケール・frame を指定する。
 - Objects の `scene` で複数のモデル／オブジェクトを同じ深度バッファにまとめる。
-- Objects カテゴリに表示される 3 つのライトブロックで点光源・スポット光源を設定する。
 - Model タブでモデルの追加、プレビュー、モーション／ポーズの選択を行う。
 
 ### 7.2 モデル資産
@@ -482,7 +474,7 @@ frame graph は Scene、Draw、Group、Composite、Transform ノードで構成�
 
 | 形式 | 内容 |
 | --- | --- |
-| `mp4` | MediaRecorder による動画。対応 codec は実行環境で選択 |
+| `mp4` | WebCodecs（mediabunny）で frame ごとに時刻を指定してエンコードする動画。対応 codec は実行環境で選択。AAC はエンコーダーの先頭パディング（約 45 ms）のぶん遅れて聞こえるプレーヤーがある |
 | `webm` | 透明背景を保持できる WebM。対応 codec は実行環境で選択 |
 | `png-sequence` | `frame-XXXX.png` の ZIP。frame error があれば `render-errors.json` も含む |
 | `png-frame` | 現在時刻の 1 frame PNG |
@@ -554,6 +546,18 @@ MovieAssetManager が扱う主要な project JSON key は次のとおり。
 
 ### 11.1 Objects の非表示ブロック
 
+#### パレットから外した時間・色・ライト
+
+| Opcode | 役割 |
+| --- | --- |
+| `objects_timelineTime` | Movie タイムラインの現在時刻を秒で返す |
+| `objects_leftKeyframeTime` | 2 つのキーフレーム時刻の早い方を返す |
+| `objects_posterizeTime` | 時間を指定 FPS の刻みに量子化して返す |
+| `objects_interpolateColor` | 2 色を時間範囲と easing で補間 |
+| `looks_clearlight` | ユーザー定義ライトを全消去。opcode は旧 ID のまま |
+| `looks_addpointlight` | 点光源を追加。opcode は旧 ID のまま |
+| `looks_addlight` | スポット光源を追加。opcode は旧 ID のまま |
+
 #### 旧アニメーション／カーブ系
 
 `objects_animate`、`objects_loopValue`、`objects_pingPongValue`、`objects_wiggle`、
@@ -591,19 +595,7 @@ Simulation カテゴリ（§14）とは別のものである。
 - `looks_addrenderingframe`、`looks_clearrenderingframe`、`looks_exportrenderingmp4`
 - `sound_playatframe`、`sound_playattime`
 
-`looks_clearlight`、`looks_addpointlight`、`looks_addlight` は旧 opcode を使用するが、現在は Objects カテゴリに表示するため、互換性専用一覧からは除外する。
-
 `looks_rendervideo` は旧 exact-frame 描画のために残り、直後の stamp が正しい video frame を消費できるよう内部で blocking render として扱う。
-
-### 11.3 My Blocks Scene
-
-My Blocks Scene は `myBlocksScene` カテゴリとして My Blocks の直下に表示する。Scene の定義は `myblocksscene_return` の条件と RGB を、内蔵 `scene.frag` の `vec3 scene(vec3 p)` 関数へコンパイルする。条件には Scratch の全標準演算ブロックを使用でき、条件が true の点は RGB を返して塗りつぶし、false の点は `vec3(0.0)` を返して空洞にする。`p x`、`p y`、`p z` はワールド空間の `p.x`、`p.y`、`p.z` を返す。
-
-内蔵フラグメントシェーダーのレイマーチャーは PenFX の既存 custom shader 登録・描画経路でレンダリングする。レイの原点には MovieAssetManager の Camera 位置を使い、`v_uv` から作った方向ベクトルを Scratch の座標系（+Y が上）へ変換してから Camera の回転順序で回転し、レイを生成する。Scene の GLSL は元の `scene.frag` と Three.js に合わせて -Z 前方の基底を使うため、Camera の位置と回転は Movie の +Z 前方の基底から境界で変換する。横幅のアスペクト比は実際の描画先の `u_resolution` から求めるため、フルスクリーンや書き出し時も画面幅に合う。Scene 式の未占有点は alpha 0 の透明な寄与として、Movie描画バッファへ source-over 合成するため、黒い背景を塗らない。
-
-Scene の式は固定のワールド空間ボックスで切らない。したがって `px < -1` や `px > 1` のような条件は、x 方向に無限に続く形として評価される。通常の物体は近距離を高密度に、無限平面などは遠距離を対数間隔に探索する。空のレイを GPU 上で無限ループにしないための数値上の終端距離は設けるが、`p.x`、`p.y`、`p.z` 自体を ±1.5 などの箱へクランプするものではない。
-
-Scene の固定ライトは持たない。`lights === null` のときは Objects の studio lighting、`looks_addpointlight`／`looks_addlight` または `looks_clearlight` 実行後は Objects と同じ authored light 配列を使い、位置、色、強度、半径、スポット角、影の強さを Scene のライティング uniform へ渡す。
 
 ## 12. 実装上のエラーと状態管理
 
@@ -623,6 +615,7 @@ Scene の固定ライトは持たない。`lights === null` のときは Objects
 | `scratch-vm/src/lib/object-block-definitions.js` | Objects ブロックの opcode、文言、入力、メニュー |
 | `scratch-vm/src/lib/object-blocks.js` | Objects の登録、primitive、互換 opcode の実行 |
 | `src/lib/object-blocks-ui.js` | Objects ブロックの ScratchBlocks 定義（入力の表示切り替え） |
+| `src/lib/movie-block-definitions.js` | Camera・Events・Operators などに追加したブロックの ScratchBlocks 定義 |
 | `src/lib/object-media.js` | draw ブロックの素材の一覧・保存・読み込み・削除 |
 | `src/lib/object-media-picker.js` | 素材・フォント選択のドロップダウン |
 | `src/lib/object-block-rows.js` | 複数行ブロックのレイアウト |
@@ -641,11 +634,11 @@ Scene の固定ライトは持たない。`lights === null` のときは Objects
 | `scratch-vm/src/lib/pen-fx/core.js` | PenFX runtime と合成 transaction |
 | `scratch-vm/src/lib/pen-fx/shader-package.js` | shader package 形式の検証と zip の読み込み |
 | `scratch-vm/src/lib/pen-fx/custom-shaders.js` | shader package のブロックへの登録・保存（Custom Shader がメイン） |
-| `src/lib/my-blocks-scene.js` | My Blocks Scene compiler、内蔵 `scene.frag` への関数合成、PenFX custom shader 実行 |
-| `src/lib/my-blocks-scene-blocks.js` | My Blocks Scene の Blockly 定義、カテゴリ、procedure mutation |
 | `scratch-render/src/model-runtime.js` | Three.js model、camera、light、depth rendering |
 | `src/lib/tutorial/`、`src/components/shading-tutorial/` | 初回チュートリアルのページ、文言、ブロックの段階、表示 |
 | `scratch-vm/src/lib/object-animation.js` | 時間スコープ、`getEvaluationTime`（§15.1）、ローカル時間のスコープ |
+| `scratch-vm/src/lib/block-contributions.js` | プラグインが Objects・Simulation に追加するブロックの登録 |
+| `src/components/timeline/` | タイムライン。`timeline.jsx` が本体、`settings-panel.jsx` が書き出し設定、`shortcuts-panel.jsx` がショートカット一覧 |
 | `scratch-vm/src/lib/simulation-blocks.js` | Simulation カテゴリ、ステップの実行、定義の収集とハッシュ |
 | `scratch-vm/src/lib/simulation/` | シミュレーションの状態、キャッシュ、補間、ハッシュ、シード付き乱数、ランタイム |
 | `scratch-render/src/pen-fx/engine.js` | 時間サンプリングの蓄積バッファー（`beginAccumulation` / `accumulateLayer` / `endAccumulation`） |

@@ -64,6 +64,37 @@ Existing blocks with deliberately documented atomic behavior are compatibility e
 - The block rules above apply to plugin blocks. Plugin tests load the official plugins from `../shading-plugins` (or `SHADING_PLUGINS_DIR`).
 - Keep the legacy Looks opcodes and `penfx_menu_shader_penfx_builtins_*` menu names stable; saved projects reference them.
 
+## Code Map
+
+`scratch-vm/`, `scratch-render/` and `scratch-blocks/` are part of this repository: change them in place. Their own `test/` folders come from upstream and do not run here; every test of Shading is in `test/unit`.
+
+| To change | Look in |
+| --- | --- |
+| Which blocks the palette shows | `src/lib/make-toolbox-xml.js` |
+| An Objects block | opcode, text and inputs: `scratch-vm/src/lib/object-block-definitions.js`; behavior: `scratch-vm/src/lib/object-blocks.js`; look and media picker: `src/lib/object-blocks-ui.js`, `src/lib/object-media-picker.js` |
+| A block added to a built-in category | look: `src/lib/movie-block-definitions.js`; behavior: `scratch-vm/src/lib/movie-asset-manager-primitives.js` |
+| Drawing, timeline, media, models, export | `scratch-vm/src/lib/movie-asset-manager.js`. One class whose methods are split by topic over `movie-asset-manager-*.js`; every field it holds is listed with its initial value in `movie-asset-manager-state.js` |
+| Mixing the exported sound | `scratch-vm/src/lib/movie-audio-mix.js` (pure functions) |
+| 3D rendering | `scratch-render/src/model-runtime.js` |
+| Groups, blending and shader effects | `scratch-render/src/pen-fx/` (GPU); `scratch-vm/src/lib/pen-fx/` (blocks and shader packages) |
+| Simulations | `scratch-vm/src/lib/simulation-blocks.js`, `scratch-vm/src/lib/simulation/` |
+| The plugin system | `src/lib/plugins/`; blocks that plugins add: `scratch-vm/src/lib/block-contributions.js` |
+| Timeline panel | `src/components/timeline/` |
+| `.shade` files | `scratch-vm/src/lib/project-format.js`, `scratch-vm/src/lib/movie-asset-manager-serialization.js` |
+
+`docs/SHADING_SPECIFICATION.md` describes the behavior feature by feature and lists the source file of each. Update it together with the behavior.
+
+### Checks
+
+| Command | Notes |
+| --- | --- |
+| `npm run test:lint` | Covers the whole repository except `test/` and upstream folders. |
+| `npm run test:unit` | Without a `shading-plugins` checkout in `../shading-plugins` (or `SHADING_PLUGINS_DIR`) the tests that need plugins are left out and their number is printed. |
+| `npx jest test/unit/util/movie-asset-manager` | One area while working. |
+| `npm run build` | With Java installed it also regenerates tracked files in `scratch-blocks/`; do not commit those with unrelated work. |
+
+Unit tests use stubs for WebGL and scratch-blocks, so open the editor (`npm start`) after changing drawing, blocks or layout.
+
 ## Core workflow
 1. Before editing, read the relevant documentation and inspect the repository, current branch, `git status`, and recent commits.
 2. Break the requested work into small, independently verifiable milestones. Prefer milestones that leave the repository in a working state.
