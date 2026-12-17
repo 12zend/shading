@@ -28,6 +28,19 @@ import {
 } from 'scratch-render/src/model-runtime';
 import {markMovieProject} from './project-format';
 
+// Scratch target IDs are regenerated whenever a project is loaded. Resolve the saved target by its serialized
+// position, with name and type as a compatibility fallback.
+const findSavedTarget = (originalTargets, saved) => {
+    const indexedTarget = originalTargets[saved.targetIndex];
+    return indexedTarget && indexedTarget.isStage === saved.isStage ? indexedTarget :
+        originalTargets.find(target => target.isStage === saved.isStage && target.getName() === saved.targetName);
+};
+
+// An asset of the project archive. Archives made by hand may hold the project in a folder.
+const findAssetFile = (zip, fileName) => (
+    zip.file(fileName) || zip.file(new RegExp(`^([^/]*/)?${escapeRegExp(fileName)}$`))[0]
+);
+
 const MovieAssetManagerSerializationMethods = {
     installSerializationHooks () {
         const originalToJSON = this.vm.toJSON.bind(this.vm);
@@ -179,9 +192,7 @@ const MovieAssetManagerSerializationMethods = {
         this.costumeGroups.clear();
         const originalTargets = this.runtime.targets.filter(target => target.isOriginal);
         for (const entry of entries || []) {
-            const indexedTarget = originalTargets[entry.targetIndex];
-            const target = indexedTarget && indexedTarget.isStage === entry.isStage ? indexedTarget :
-                originalTargets.find(item => item.isStage === entry.isStage && item.getName() === entry.targetName);
+            const target = findSavedTarget(originalTargets, entry);
             const targetId = target ? target.id : entry.targetId;
             const group = normalizeCostumeGroup(entry.group);
             if (!group.name || group.costumeAssetIds.length < 2) continue;
@@ -244,11 +255,7 @@ const MovieAssetManagerSerializationMethods = {
             if (!descriptor || typeof descriptor.md5ext !== 'string' || typeof descriptor.targetId !== 'string') {
                 continue;
             }
-            let file = zip.file(descriptor.md5ext);
-            if (!file) {
-                const pattern = new RegExp(`^([^/]*/)?${escapeRegExp(descriptor.md5ext)}$`);
-                file = zip.file(pattern)[0];
-            }
+            const file = findAssetFile(zip, descriptor.md5ext);
             if (!file) continue;
             const data = await file.async('uint8array');
             const dataFormat = getExtension(descriptor.md5ext);
@@ -304,11 +311,7 @@ const MovieAssetManagerSerializationMethods = {
         this.videos.clear();
         const originalTargets = this.runtime.targets.filter(target => target.isOriginal);
         for (const entry of entries) {
-            // Scratch target IDs are regenerated whenever a project is loaded. Resolve the
-            // saved target by its serialized position, with name/type as a compatibility fallback.
-            const indexedTarget = originalTargets[entry.targetIndex];
-            const target = indexedTarget && indexedTarget.isStage === entry.isStage ? indexedTarget :
-                originalTargets.find(item => item.isStage === entry.isStage && item.getName() === entry.targetName);
+            const target = findSavedTarget(originalTargets, entry);
             const targetId = target ? target.id : entry.targetId;
             const videos = this.videos.get(targetId) || [];
             videos.push(entry.video);
@@ -381,11 +384,7 @@ const MovieAssetManagerSerializationMethods = {
     restoreTransforms (descriptors) {
         const originalTargets = this.runtime.targets.filter(target => target.isOriginal);
         for (const descriptor of descriptors) {
-            const indexedTarget = originalTargets[descriptor.targetIndex];
-            const target = indexedTarget && indexedTarget.isStage === descriptor.isStage ? indexedTarget :
-                originalTargets.find(item => (
-                    item.isStage === descriptor.isStage && item.getName() === descriptor.targetName
-                ));
+            const target = findSavedTarget(originalTargets, descriptor);
             if (!target || target.isStage) continue;
             const state = this.getTargetState(target);
             const transform = descriptor.transform;
@@ -512,11 +511,7 @@ const MovieAssetManagerSerializationMethods = {
         const results = [];
         for (const descriptor of descriptors) {
             if (!descriptor || typeof descriptor.md5ext !== 'string') continue;
-            let file = zip.file(descriptor.md5ext);
-            if (!file) {
-                const pattern = new RegExp(`^([^/]*/)?${escapeRegExp(descriptor.md5ext)}$`);
-                file = zip.file(pattern)[0];
-            }
+            const file = findAssetFile(zip, descriptor.md5ext);
             if (!file) continue;
             const data = await file.async('uint8array');
             const assetId = descriptor.md5ext.slice(0, -4);
@@ -563,9 +558,7 @@ const MovieAssetManagerSerializationMethods = {
         this.models.clear();
         const originalTargets = this.runtime.targets.filter(target => target.isOriginal);
         for (const entry of entries) {
-            const indexedTarget = originalTargets[entry.targetIndex];
-            const target = indexedTarget && indexedTarget.isStage === entry.isStage ? indexedTarget :
-                originalTargets.find(item => item.isStage === entry.isStage && item.getName() === entry.targetName);
+            const target = findSavedTarget(originalTargets, entry);
             const targetId = target ? target.id : entry.targetId;
             const models = this.models.get(targetId) || [];
             models.push(entry.model);

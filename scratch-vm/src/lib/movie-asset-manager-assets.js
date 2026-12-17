@@ -114,12 +114,20 @@ const MovieAssetManagerAssetMethods = {
         this.emit('fontsChanged');
     },
 
+    // Videos, models and costume groups belong to the original target; its clones use the same ones.
+    getAssetOwner (targetOrId) {
+        return getOriginalTarget(
+            typeof targetOrId === 'string' ? this.runtime.getTargetById(targetOrId) : targetOrId
+        );
+    },
+
+    getAssetOwnerId (targetOrId) {
+        const owner = this.getAssetOwner(targetOrId);
+        return owner && owner.id ? owner.id : targetOrId;
+    },
+
     getCostumeGroups (targetOrId) {
-        const target = typeof targetOrId === 'string' && this.runtime &&
-            typeof this.runtime.getTargetById === 'function' ?
-            this.runtime.getTargetById(targetOrId) : targetOrId;
-        const original = getOriginalTarget(target);
-        const targetId = original && original.id ? original.id : targetOrId;
+        const targetId = this.getAssetOwnerId(targetOrId);
         return (this.costumeGroups.get(targetId) || []).map(group => normalizeCostumeGroup(group));
     },
 
@@ -133,10 +141,7 @@ const MovieAssetManagerAssetMethods = {
     },
 
     getCostumeGroupCostumes (target, requestedGroup) {
-        const resolvedTarget = typeof target === 'string' && this.runtime &&
-            typeof this.runtime.getTargetById === 'function' ?
-            this.runtime.getTargetById(target) : target;
-        const original = getOriginalTarget(resolvedTarget);
+        const original = this.getAssetOwner(target);
         const costumes = original && typeof original.getCostumes === 'function' ? original.getCostumes() : [];
         const group = requestedGroup && typeof requestedGroup === 'object' ?
             normalizeCostumeGroup(requestedGroup) : this.getCostumeGroupByName(target, requestedGroup);
@@ -163,10 +168,7 @@ const MovieAssetManagerAssetMethods = {
     },
 
     createCostumeGroup (targetOrId, requestedCostumeAssetIds, requestedName) {
-        const target = typeof targetOrId === 'string' && this.runtime &&
-            typeof this.runtime.getTargetById === 'function' ?
-            this.runtime.getTargetById(targetOrId) : targetOrId;
-        const original = getOriginalTarget(target);
+        const original = this.getAssetOwner(targetOrId);
         const costumes = original && typeof original.getCostumes === 'function' ? original.getCostumes() : [];
         if (!original || !costumes.length) return null;
 
@@ -196,11 +198,7 @@ const MovieAssetManagerAssetMethods = {
     },
 
     deleteCostumeGroup (targetOrId, index) {
-        const target = typeof targetOrId === 'string' && this.runtime &&
-            typeof this.runtime.getTargetById === 'function' ?
-            this.runtime.getTargetById(targetOrId) : targetOrId;
-        const original = getOriginalTarget(target);
-        const targetId = original && original.id ? original.id : targetOrId;
+        const targetId = this.getAssetOwnerId(targetOrId);
         const groups = this.getCostumeGroups(targetId).slice();
         const [removed] = groups.splice(index, 1);
         if (!removed) return false;
@@ -210,11 +208,7 @@ const MovieAssetManagerAssetMethods = {
     },
 
     removeCostumeFromGroups (targetOrId, assetId) {
-        const target = typeof targetOrId === 'string' && this.runtime &&
-            typeof this.runtime.getTargetById === 'function' ?
-            this.runtime.getTargetById(targetOrId) : targetOrId;
-        const original = getOriginalTarget(target);
-        const targetId = original && original.id ? original.id : targetOrId;
+        const targetId = this.getAssetOwnerId(targetOrId);
         const removedId = String(assetId || '');
         const groups = this.getCostumeGroups(targetId);
         const nextGroups = groups.map(group => ({
@@ -238,19 +232,11 @@ const MovieAssetManagerAssetMethods = {
     },
 
     getVideos (targetOrId) {
-        const target = typeof targetOrId === 'string' ?
-            this.runtime.getTargetById(targetOrId) : targetOrId;
-        const original = getOriginalTarget(target);
-        const targetId = original ? original.id : targetOrId;
-        return this.videos.get(targetId) || [];
+        return this.videos.get(this.getAssetOwnerId(targetOrId)) || [];
     },
 
     getModels (targetOrId) {
-        const target = typeof targetOrId === 'string' ?
-            this.runtime.getTargetById(targetOrId) : targetOrId;
-        const original = getOriginalTarget(target);
-        const targetId = original ? original.id : targetOrId;
-        return this.models.get(targetId) || [];
+        return this.models.get(this.getAssetOwnerId(targetOrId)) || [];
     },
 
     async addModelsFromFiles (targetId, files) {

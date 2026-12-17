@@ -3,9 +3,7 @@ import {
     UnsupportedProjectFormatError,
     assertSupportedProjectFormat,
     getMovieProjectFeatures,
-    getRuntimeMovieProjectFeatures,
     getShadingProjectVersion,
-    isMovieProject,
     markMovieProject
 } from '../../../scratch-vm/src/lib/project-format';
 import sb3 from 'scratch-vm/src/serialization/sb3';
@@ -36,16 +34,12 @@ describe('Movie project format', () => {
 
         expect(json.targets[0].blocks.customBlock).toBe(customBlock);
         expect(json.mb3).toEqual({version: 1, features: ['movie-blocks']});
-        expect(isMovieProject(json)).toBe(true);
     });
 
     test('marks the easing operator as a Movie block', () => {
         const json = project({easing: block('operator_easing')});
 
         expect(getMovieProjectFeatures(json)).toEqual(['movie-blocks']);
-        expect(getRuntimeMovieProjectFeatures({
-            targets: [{blocks: {_blocks: json.targets[0].blocks}}]
-        })).toEqual(['movie-blocks']);
     });
 
     test('marks the timer offset command as a Movie block', () => {
@@ -64,6 +58,10 @@ describe('Movie project format', () => {
         expect(getMovieProjectFeatures(json)).toEqual(['3d-engine', 'movie-blocks']);
     });
 
+    test('marks Objects blocks that plugins add', () => {
+        expect(getMovieProjectFeatures(project({block: block('objects_cloner')}))).toEqual(['movie-blocks']);
+    });
+
     test('marks the connected Bezier pass reporter as a Movie block', () => {
         expect(getMovieProjectFeatures(project({pass: block('objects_pass')}))).toEqual(['movie-blocks']);
     });
@@ -72,9 +70,6 @@ describe('Movie project format', () => {
         const json = project({contrast: block('penfx_contrast')});
 
         expect(getMovieProjectFeatures(json)).toEqual(['pen-fx']);
-        expect(getRuntimeMovieProjectFeatures({
-            targets: [{blocks: {_blocks: json.targets[0].blocks}}]
-        })).toEqual(['pen-fx']);
     });
 
     test('round-trips custom opcodes and inputs through project.json block serialization', () => {
@@ -188,9 +183,6 @@ describe('Movie project format', () => {
         const json = project({export: block('looks_exportrenderingmp4')});
 
         expect(getMovieProjectFeatures(json)).toEqual(['movie-blocks']);
-        expect(getRuntimeMovieProjectFeatures({
-            targets: [{blocks: {_blocks: json.targets[0].blocks}}]
-        })).toEqual(['movie-blocks']);
     });
 
     test('marks the initialize and render frame hats as Movie project data', () => {
@@ -239,16 +231,6 @@ describe('Movie project format', () => {
         const sprite = {blocks: {}, costumes: []};
 
         expect(markMovieProject(sprite).shading).toBeUndefined();
-    });
-
-    test('detects hydrated custom blocks in the runtime', () => {
-        const runtime = {
-            targets: [{blocks: {_blocks: {
-                text: block('looks_settextfont')
-            }}}]
-        };
-
-        expect(getRuntimeMovieProjectFeatures(runtime)).toEqual(['movie-blocks']);
     });
 });
 

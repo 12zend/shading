@@ -3,8 +3,7 @@ jest.mock('../../../scratch-vm/src/lib/movie-rendering-frame-store', () =>
     require('../../helpers/mock-rendering-frame-store'));
 
 import {
-    getMovieProjectFeatures,
-    getRuntimeMovieProjectFeatures
+    getMovieProjectFeatures
 } from '../../../scratch-vm/src/lib/project-format';
 import {
     PRIMARY,
@@ -319,12 +318,6 @@ describe('Simulation project format', () => {
         expect(getMovieProjectFeatures(localTime)).toEqual(['movie-blocks']);
         const plain = buildProject({scripts: [{hat: 'event_whenflagclicked', body: []}]});
         expect(getMovieProjectFeatures(plain)).toEqual([]);
-    });
-
-    test('detects the feature on a running project', async () => {
-        const harness = await createHarness(fallingBall(), {duration: 1});
-        expect(getRuntimeMovieProjectFeatures(harness.runtime)).toEqual(expect.arrayContaining(['simulation']));
-        harness.dispose();
     });
 
     test('uses its own category colour', () => {

@@ -9,6 +9,8 @@ const SHADING_PROJECT_KEY = 'shading';
 const SHADING_PROJECT_VERSION = '1.18.0';
 const LEGACY_SHADING_PROJECT_VERSION = '1.0.0';
 
+// The compiler also runs these commands through its compatibility layer (see installPrimitives), so this list decides
+// how they execute and not only how files are marked.
 const MOVIE_ASSET_BLOCKS = [
     'event_initialize',
     'event_renderframe',
@@ -187,13 +189,18 @@ const MOVIE_BLOCK_SET = new Set(MOVIE_ASSET_BLOCKS.concat(
 const ADVANCED_GRAPHIC_BLOCK_SET = new Set(ADVANCED_GRAPHIC_BLOCKS);
 const ADVANCED_GRAPHIC_EFFECT_SET = new Set(ADVANCED_GRAPHIC_EFFECTS);
 
-const isSimulationOpcode = opcode => typeof opcode === 'string' && opcode.startsWith('simulation_');
+const hasPrefix = (opcode, prefix) => typeof opcode === 'string' && opcode.startsWith(prefix);
+
+const isSimulationOpcode = opcode => hasPrefix(opcode, 'simulation_');
+
+// Plugins add blocks to the Objects category, so its opcodes are not all known here.
+const isMovieCommandOpcode = opcode => MOVIE_BLOCK_SET.has(opcode) || hasPrefix(opcode, 'objects_');
 
 const isMovieBlockOpcode = opcode => (
-    MOVIE_BLOCK_SET.has(opcode) ||
+    isMovieCommandOpcode(opcode) ||
     ADVANCED_GRAPHIC_BLOCK_SET.has(opcode) ||
     isSimulationOpcode(opcode) ||
-    (typeof opcode === 'string' && opcode.startsWith('penfx_'))
+    hasPrefix(opcode, 'penfx_')
 );
 
 const getFieldValue = field => {
@@ -204,12 +211,12 @@ const getFieldValue = field => {
 
 const addBlockFeatures = (features, block) => {
     if (!block || typeof block !== 'object' || Array.isArray(block)) return;
-    if (MOVIE_BLOCK_SET.has(block.opcode)) features.add('movie-blocks');
+    if (isMovieCommandOpcode(block.opcode)) features.add('movie-blocks');
     if (isSimulationOpcode(block.opcode)) {
         features.add('movie-blocks');
         features.add('simulation');
     }
-    if (typeof block.opcode === 'string' && block.opcode.startsWith('penfx_')) features.add('pen-fx');
+    if (hasPrefix(block.opcode, 'penfx_')) features.add('pen-fx');
     if (MOVIE_3D_BLOCKS.includes(block.opcode) || MOVIE_3D_REPORTER_BLOCKS.includes(block.opcode)) {
         features.add('3d-engine');
     }
@@ -255,66 +262,6 @@ const getMovieProjectFeatures = projectJSON => {
     return Array.from(features).sort();
 };
 
-const getRuntimeMovieProjectFeatures = runtime => {
-    const features = new Set();
-    if (!runtime) return [];
-
-    const movieAssetManager = runtime.movieAssetManager;
-    if (movieAssetManager && movieAssetManager.timeline) features.add('timeline');
-    if (movieAssetManager && movieAssetManager.videos instanceof Map) {
-        for (const videos of movieAssetManager.videos.values()) {
-            if (videos.length > 0) {
-                features.add('video-assets');
-                break;
-            }
-        }
-    }
-    if (movieAssetManager && movieAssetManager.costumeGroups instanceof Map) {
-        for (const groups of movieAssetManager.costumeGroups.values()) {
-            if (groups.length > 0) {
-                features.add('costume-groups');
-                break;
-            }
-        }
-    }
-    if (movieAssetManager && movieAssetManager.models instanceof Map) {
-        for (const models of movieAssetManager.models.values()) {
-            if (models.length > 0) {
-                features.add('model-assets');
-                features.add('3d-engine');
-                break;
-            }
-        }
-    }
-    if (movieAssetManager && typeof movieAssetManager.isDefaultCamera === 'function' &&
-        !movieAssetManager.isDefaultCamera()) {
-        features.add('3d-engine');
-    }
-    if (movieAssetManager && movieAssetManager.targetStates instanceof Map) {
-        for (const state of movieAssetManager.targetStates.values()) {
-            if (state.worldZ !== 480 || state.rotation.x !== 0 || state.rotation.y !== 0 ||
-                state.rotationOrder !== 'XYZ' ||
-                (state.scale && (state.scale.x !== 1 || state.scale.y !== 1 || state.scale.z !== 1))) {
-                features.add('3d-engine');
-                break;
-            }
-        }
-    }
-    const penFX = runtime.penFX;
-    // Plugin packages and the core blend block are always bound; only project-owned packages count.
-    if (penFX && penFX.customShaders && typeof penFX.customShaders.serializePackages === 'function' &&
-        penFX.customShaders.serializePackages().length > 0) {
-        features.add('pen-fx-shaders');
-    }
-
-    for (const target of runtime.targets || []) {
-        const blocks = target && target.blocks && target.blocks._blocks;
-        if (!blocks) continue;
-        for (const block of Object.values(blocks)) addBlockFeatures(features, block);
-    }
-    return Array.from(features).sort();
-};
-
 const markMovieProject = projectJSON => {
     // Sprites (sprite3) are a single target and are not project files.
     if (projectJSON && Array.isArray(projectJSON.targets)) {
@@ -336,15 +283,6 @@ const markMovieProject = projectJSON => {
     }
     return projectJSON;
 };
-
-const isMovieProject = projectJSON => Boolean(
-    projectJSON &&
-    typeof projectJSON === 'object' &&
-    (
-        projectJSON[MOVIE_PROJECT_FORMAT_KEY] ||
-        getMovieProjectFeatures(projectJSON).length > 0
-    )
-);
 
 const parseVersion = version => {
     const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(version));
@@ -424,9 +362,7 @@ export {
     UnsupportedProjectFormatError,
     assertSupportedProjectFormat,
     getMovieProjectFeatures,
-    getRuntimeMovieProjectFeatures,
     getShadingProjectVersion,
-    isMovieProject,
     isMovieBlockOpcode,
     markMovieProject
 };
