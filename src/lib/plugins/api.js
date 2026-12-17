@@ -28,7 +28,9 @@ import {
 } from '../../../scratch-vm/src/lib/object-animation';
 import {getSimulationContext} from '../../../scratch-vm/src/lib/simulation-blocks';
 import {calculateEasingProgress, calculateEasingValue} from '../../../scratch-vm/src/lib/movie-easing';
-import {defineFontMenuBlock, getTextFontOptions, useObjectRows} from '../object-blocks-ui';
+import useObjectRows from '../object-block-rows';
+import {getTextFontOptions} from '../object-media';
+import {defineFontMenuBlock} from '../object-media-picker';
 import {measureTextWidth} from './text-metrics';
 import {
     MAX_TIME_SAMPLES,

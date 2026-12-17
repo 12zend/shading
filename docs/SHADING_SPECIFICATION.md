@@ -622,7 +622,10 @@ Scene の固定ライトは持たない。`lights === null` のときは Objects
 | `src/lib/make-toolbox-xml.js` | 現行ツールボックスのカテゴリと表示ブロック |
 | `scratch-vm/src/lib/object-block-definitions.js` | Objects ブロックの opcode、文言、入力、メニュー |
 | `scratch-vm/src/lib/object-blocks.js` | Objects の登録、primitive、互換 opcode の実行 |
-| `src/lib/object-blocks-ui.js` | Objects の資産選択・モデル・ビデオ UI |
+| `src/lib/object-blocks-ui.js` | Objects ブロックの ScratchBlocks 定義（入力の表示切り替え） |
+| `src/lib/object-media.js` | draw ブロックの素材の一覧・保存・読み込み・削除 |
+| `src/lib/object-media-picker.js` | 素材・フォント選択のドロップダウン |
+| `src/lib/object-block-rows.js` | 複数行ブロックのレイアウト |
 | `scratch-vm/src/lib/movie-asset-manager.js` | MovieAssetManager の状態と初期化 |
 | `scratch-vm/src/lib/movie-asset-manager-state.js` | MovieAssetManager が持つ状態の一覧と初期値 |
 | `scratch-vm/src/lib/movie-asset-manager-primitives.js` | Movie primitive と VM scheduling 契約 |

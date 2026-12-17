@@ -1,5 +1,5 @@
 import {DEFAULT_FONTS, installDefaultFontFaces} from '../../../src/lib/default-fonts';
-import {getAssetItems} from '../../../src/lib/object-blocks-ui';
+import {getAssetItems} from '../../../src/lib/object-media';
 
 const WEIGHTS = {
     'Shippori Mincho': ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold'],

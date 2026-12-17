@@ -20,7 +20,8 @@ import {
     FRAME_GRAPH_NODE_TYPES,
     MovieFrameGraphRenderer
 } from '../../../scratch-vm/src/lib/movie-frame-graph';
-import installObjectBlockDefinitions, {
+import installObjectBlockDefinitions from '../../../src/lib/object-blocks-ui';
+import {
     deleteAsset,
     drawSelectionUsesFrame,
     getDrawInputVisibility,
@@ -30,7 +31,7 @@ import installObjectBlockDefinitions, {
     normalizeVideoMode,
     openImportPicker,
     persistDrawAsset
-} from '../../../src/lib/object-blocks-ui';
+} from '../../../src/lib/object-media';
 
 const makeUtil = () => ({
     stackFrame: {},
@@ -127,6 +128,7 @@ describe('Objects blocks', () => {
             const makeInput = () => {
                 const input = {
                     connection: null,
+                    isVisible: jest.fn(() => true),
                     setVisible: jest.fn(() => []),
                     appendField: jest.fn(() => input)
                 };

@@ -1,4 +1,6 @@
-import {DRAW_ROW_STARTS, createMediaField, defineFontMenuBlock, useObjectRows} from '../../../src/lib/object-blocks-ui';
+import {DRAW_ROW_STARTS} from '../../../src/lib/object-blocks-ui';
+import useObjectRows from '../../../src/lib/object-block-rows';
+import {createMediaField, defineFontMenuBlock} from '../../../src/lib/object-media-picker';
 
 const createFakeDocument = () => {
     const fakeDocument = {activeElement: null};
@@ -352,6 +354,92 @@ describe('Objects draw media picker', () => {
             expect(field.getValue()).toBe('costume-group:Walk');
             expect(field.sourceBlock_.setDrawAsset_).toHaveBeenCalledWith('costume-group', 'Walk');
             expect(findByLabel(content, 'Costume group: Walk')).not.toBeNull();
+        } finally {
+            global.document = originalDocument;
+        }
+    });
+
+    test('deleting media replaces the stored value only while that media is the chosen one', () => {
+        const originalDocument = global.document;
+        const fakeDocument = createFakeDocument();
+        global.document = fakeDocument;
+        const content = fakeDocument.createElement('div');
+        class FieldDropdown {
+            constructor () {
+                this.value_ = 'costume:One';
+            }
+
+            callValidator (value) {
+                return value;
+            }
+
+            getOptions () {
+                return [];
+            }
+
+            getValue () {
+                return this.value_;
+            }
+
+            onHide () {}
+
+            setText () {}
+
+            setValue (value) {
+                this.value_ = value;
+            }
+        }
+        const ScratchBlocks = {
+            DropDownDiv: {
+                clearContent: () => {
+                    content.textContent = '';
+                },
+                getContentDiv: () => content,
+                hide: jest.fn(),
+                hideWithoutAnimation: jest.fn(),
+                setBoundsElement: jest.fn(),
+                setCategory: jest.fn(),
+                setColour: jest.fn(),
+                showPositionedByBlock: jest.fn()
+            },
+            Events: {setGroup: jest.fn()},
+            FieldDropdown
+        };
+        const vm = {
+            deleteCostume: jest.fn(() => true),
+            editingTarget: {
+                getCostumes: () => [{name: 'One'}, {name: 'Two'}, {name: 'Three'}],
+                id: 'sprite'
+            },
+            runtime: {}
+        };
+        const MediaField = createMediaField(ScratchBlocks, vm, () => [], value => value);
+        const field = new MediaField();
+        field.sourceBlock_ = {
+            getCategory: () => 'Objects',
+            getFieldValue: () => field.getValue(),
+            setDrawAsset_: jest.fn(),
+            workspace: {getParentSvg: () => ({parentNode: {clientWidth: 640}})}
+        };
+        const deleteCostume = name => {
+            const button = findByLabel(content, `Delete Costume: ${name}`);
+            button.click();
+            expect(button.getAttribute('aria-label')).toBe(`Confirm delete Costume: ${name}`);
+            button.click();
+        };
+
+        try {
+            field.showEditor_();
+            findByLabel(content, 'Costume: Two').click();
+            deleteCostume('One');
+            expect(vm.deleteCostume).toHaveBeenLastCalledWith(0);
+            expect(field.sourceBlock_.setDrawAsset_).not.toHaveBeenCalled();
+
+            field.showEditor_();
+            deleteCostume('Two');
+            expect(vm.deleteCostume).toHaveBeenLastCalledWith(1);
+            expect(field.sourceBlock_.setDrawAsset_).toHaveBeenCalledWith('costume', 'One');
+            field.onHide();
         } finally {
             global.document = originalDocument;
         }
