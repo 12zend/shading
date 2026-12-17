@@ -230,7 +230,6 @@ describe('plugin manager', () => {
         expect(manager.isActive('text-tools')).toBe(true);
         expect(manager.getTabs().map(tab => tab.label)).toEqual(['Notes']);
         expect(manager.getPlugins()[0]).toMatchObject({enabled: false, state: 'active', pendingReload: true});
-        expect(manager.hasPendingReload()).toBe(true);
 
         const reloaded = new ShadingPluginManager(createVM(), {storage});
         await reloaded.init();

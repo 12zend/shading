@@ -503,10 +503,6 @@ class ShadingPluginManager extends EventEmitter {
         this.emit('changed');
     }
 
-    hasPendingReload () {
-        return this.getPlugins().some(plugin => plugin.pendingReload);
-    }
-
     async setEnabled (id, enabled) {
         const record = this.records.get(id);
         if (!record) return;
