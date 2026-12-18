@@ -36,7 +36,6 @@ const sanitize = string => {
 
 // Legacy drawing opcodes use the same synchronous Movie commands as the interpreter.
 const DRAWING = 'runtime.movieDrawing';
-const DRAWING_STATE = `${DRAWING}.getState(target)`;
 
 /**
  * Variable pool used for factory function names.
@@ -846,46 +845,6 @@ class JSGenerator {
         case StackOpcode.NOP:
             break;
 
-        case StackOpcode.PEN_CLEAR:
-            this.source += `${DRAWING}.clear();\n`;
-            break;
-        case StackOpcode.PEN_DOWN:
-            this.source += `${DRAWING}.startTrail(target);\n`;
-            break;
-        case StackOpcode.PEN_COLOR_PARAM_CHANGE:
-            this.source += `${DRAWING}._setOrChangeColorParam(${this.descendInput(node.param)}, ${this.descendInput(node.value)}, ${DRAWING_STATE}, true);\n`;
-            break;
-        case StackOpcode.PEN_SIZE_CHANGE:
-            this.source += `${DRAWING}.changeSize(${this.descendInput(node.size)}, target);\n`;
-            break;
-        case StackOpcode.PEN_COLOR_HUE_CHANGE_LEGACY:
-            this.source += `${DRAWING}.changeHue(${this.descendInput(node.hue)}, target);\n`;
-            break;
-        case StackOpcode.PEN_COLOR_SHADE_CHANGE_LEGACY:
-            this.source += `${DRAWING}.changeShade(${this.descendInput(node.shade)}, target);\n`;
-            break;
-        case StackOpcode.PEN_COLOR_HUE_SET_LEGACY:
-            this.source += `${DRAWING}.setHue(${this.descendInput(node.hue)}, target);\n`;
-            break;
-        case StackOpcode.PEN_COLOR_SHADE_SET_LEGACY:
-            this.source += `${DRAWING}.setShade(${this.descendInput(node.shade)}, target);\n`;
-            break;
-        case StackOpcode.PEN_COLOR_SET:
-            this.source += `${DRAWING}.setColor(${this.descendInput(node.color)}, target);\n`;
-            break;
-        case StackOpcode.PEN_COLOR_PARAM_SET:
-            this.source += `${DRAWING}._setOrChangeColorParam(${this.descendInput(node.param)}, ${this.descendInput(node.value)}, ${DRAWING_STATE}, false);\n`;
-            break;
-        case StackOpcode.PEN_SIZE_SET:
-            this.source += `${DRAWING}.setSize(${this.descendInput(node.size)}, target);\n`;
-            break;
-        case StackOpcode.PEN_STAMP:
-            this.source += `${DRAWING}.drawSprite(target);\n`;
-            break;
-        case StackOpcode.PEN_UP:
-            this.source += `${DRAWING}.stopTrail(target);\n`;
-            break;
-
         case StackOpcode.PROCEDURE_CALL: {
             const procedureCode = node.code;
             const procedureVariant = node.variant;
@@ -1230,7 +1189,6 @@ JSGenerator.unstable_exports = {
     generatorNameVariablePool,
     VariablePool,
     DRAWING,
-    DRAWING_STATE,
     Frame,
     sanitize
 };

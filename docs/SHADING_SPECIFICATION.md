@@ -375,7 +375,7 @@ PenFX は `penfx` extension として登録され、ツールボックス上で�
 
 frame graph は Scene、Draw、Group、Composite、Transform ノードで構成される。連続する scene mutation は対象と camera version が同じ場合にバッチ化する。flush は非同期で直列実行され、古い世代の描画結果は世代番号で無効化できる。
 
-スプライト自身の描画（`pen_stamp`、`objects_drawSprite`）と `objects_draw` の 3D 描画は、ブロックを実行した時点のスプライトの位置・回転・スケール・サイズ・コスチューム・テキスト・画像効果で描く。その frame でスクリプトが変更していない値は、描画時点の値を使う。
+スプライト自身の描画（`objects_drawSprite`）と `objects_draw` の 3D 描画は、ブロックを実行した時点のスプライトの位置・回転・スケール・サイズ・コスチューム・テキスト・画像効果で描く。その frame でスクリプトが変更していない値は、描画時点の値を使う。
 
 ### 6.2 VM tick の契約
 
@@ -386,13 +386,13 @@ frame graph は Scene、Draw、Group、Composite、Transform ノードで構成�
 - 描画、マテリアル登録、テクスチャ設定はループ内で呼ばれても中間状態を表示しない。
 - `add material` は同名既存リソースを毎回初期化せず、冪等に扱う。
 - デコード済み資産キャッシュと scene/material state は分離する。再適用時にフォールバック画像を一瞬表示しない。
-- frame reset は `BEFORE_EXECUTE` / `AFTER_EXECUTE` hook から直接 `pen_clear` を呼ばず、同じ render-frame transaction の中で行う。
+- frame reset は `BEFORE_EXECUTE` / `AFTER_EXECUTE` hook から直接 `erase all`（`objects_clear`）を実行せず、同じ render-frame transaction の中で行う。
 - renderer の global `draw` 抑制でタイミング問題を隠さない。
 
 ### 6.3 Movie frame transaction
 
-- `objects_clear`（旧`pen_clear`も互換対応）は frame graph 収集中なら clear ノードとして記録する。
-- `objects_drawSprite`（旧`pen_stamp`も互換対応）は sprite ノードとして記録し、直接テクスチャ描画を行う。
+- `objects_clear` は frame graph 収集中なら clear ノードとして記録する。
+- `objects_drawSprite` は sprite ノードとして記録し、直接テクスチャ描画を行う。
 - `resetDrawingForRenderFrame` は staging frame を開始し、既定背景を描画する。
 - render-frame 本体と保留中の visual work が完了するまで staging frame を commit しない。
 - そのため、frame の途中で透明な空画面が露出したり、`erase all` 後の空白 frame が flicker したりしない。
@@ -549,6 +549,9 @@ MovieAssetManager が扱う主要な project JSON key は次のとおり。
 - 画像効果の Looks ブロック（`looks_bloom`、`looks_rgbshift`、`looks_setwidthto` など）。`looks_seteffectto` の効果に足していた
   `GAUSSIANBLUR` などの値も、Movie ファイルの印として数えなくなった。
 - Sound: `sound_playatframe`、`sound_playattime`。
+
+旧 Pen ブロック（`pen_clear`、`pen_stamp`、軌跡の `pen_penDown` など）も削除した。`pen_*` は拡張機能として扱われるため、これらを含むファイルは
+`Unknown extension: pen` で開けない。
 
 ## 12. 実装上のエラーと状態管理
 

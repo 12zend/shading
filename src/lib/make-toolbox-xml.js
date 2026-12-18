@@ -635,7 +635,6 @@ const makeToolboxXML = ({
     const operatorsXML = moveCategory('operators') || operators(isInitialSetup, colors.operators);
     const variablesXML = moveCategory('data') || variables(colors.data);
     const myBlocksXML = moveCategory('procedures') || myBlocks(colors.more);
-    moveCategory('pen'); // Old projects no longer install a Pen category.
 
     // Always display TurboWarp blocks as the first extension, if it exists,
     // and also add an "is compiled?" block to the top.

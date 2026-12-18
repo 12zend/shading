@@ -646,8 +646,9 @@ const MovieAssetManagerFrameGraphMethods = {
 
     resetDrawingForRenderFrame () {
         // beginFrame swaps in a transparent staging texture while the completed frame remains visible.
-        // This is the render-frame reset: do not call pen_clear from a VM execute hook, because that would
-        // expose an empty drawing surface before compiled or interpreted render-frame scripts finish drawing.
+        // This is the render-frame reset: do not run erase all (movieDrawing.clear) from a VM execute hook,
+        // because that would expose an empty drawing surface before compiled or interpreted render-frame
+        // scripts finish drawing.
         this.beginFrameTransaction();
         if (this.frameTransactionActive) this.drawDefaultBackground();
     },

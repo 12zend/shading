@@ -81,18 +81,6 @@ describe('Movie toolbox categories', () => {
             .toBeLessThan(toolbox.indexOf('<block type="objects_grouping"/>'));
     });
 
-    test('shows the default Pen category below My Blocks', () => {
-        const categories = [
-            {id: 'custom', xml: '<category id="custom" />'},
-            {id: 'penfx', xml: '<category id="penfx" />'},
-            {id: 'pen', xml: '<category id="pen" />'}
-        ];
-        const toolbox = makeToolboxXML({categories});
-
-        expect(toolbox).not.toContain('id="pen"');
-        expect(toolbox.indexOf('id="events"')).toBeLessThan(toolbox.indexOf('id="custom"'));
-    });
-
     test('places Looks (Pen FX) with built-in categories instead of extension categories', () => {
         const categories = [
             {id: 'custom', xml: '<category id="custom" />'},

@@ -56,10 +56,7 @@ const makeManager = () => {
         requestTargetsUpdate: jest.fn()
     };
     manager.runtime.movieAssetManager = manager;
-    const drawing = new MovieDrawingCommands(manager.runtime);
-    for (const [opcode, method] of Object.entries(drawing.getPrimitives())) {
-        manager.runtime._primitives[opcode] = method.bind(drawing);
-    }
+    new MovieDrawingCommands(manager.runtime); // eslint-disable-line no-new
     manager.targetStates = new Map();
     manager.videos = new Map();
     manager.models = new Map();
@@ -732,7 +729,7 @@ describe('MovieAssetManager rendering performance', () => {
             manager.beginFrameGraph();
         });
 
-        const stamp = () => manager.runtime._primitives.pen_stamp({}, {target});
+        const stamp = () => manager.runtime.movieDrawing.drawSprite(target);
 
         test('each draw keeps the position, size, costume and effects of its time', () => {
             manager.setTargetPosition(target, -100, 20, 640);
@@ -785,16 +782,14 @@ describe('MovieAssetManager rendering performance', () => {
 
         expect(manager.runtime.ext_pen).toBeUndefined();
         expect(manager.runtime.movieDrawing.clear()).toBeUndefined();
-        expect(manager.runtime._primitives.pen_clear()).toBeUndefined();
         expect(manager.runtime.movieDrawing.drawSprite(target)).toBeUndefined();
-        expect(manager.runtime._primitives.pen_stamp({}, {target})).toBeUndefined();
         expect(manager.runtime.renderer.clearMovieBuffer).not.toHaveBeenCalled();
         expect(manager.runtime.renderer.drawMovieDrawable).not.toHaveBeenCalled();
 
         manager.flushFrameGraph();
 
-        expect(manager.runtime.renderer.clearMovieBuffer).toHaveBeenCalledTimes(2);
-        expect(manager.runtime.renderer.drawMovieDrawable).toHaveBeenCalledTimes(2);
+        expect(manager.runtime.renderer.clearMovieBuffer).toHaveBeenCalledTimes(1);
+        expect(manager.runtime.renderer.drawMovieDrawable).toHaveBeenCalledTimes(1);
     });
 
     test('registers initialize and render frame as compiler-visible hats without command primitives', () => {
@@ -2424,7 +2419,6 @@ describe('MovieAssetManager rendering performance', () => {
         manager.setTargetScale = jest.fn();
         manager.applyProjection = jest.fn();
         manager.runtime.graphicEffectsManager = {setScale: jest.fn()};
-        manager.runtime._primitives.pen_stamp = jest.fn();
         const target = {
             getCostumeIndexByName: jest.fn(() => 2),
             getCostumes: () => [{}, {}, {name: 'costume1', skinId: 0}],
@@ -2452,7 +2446,6 @@ describe('MovieAssetManager rendering performance', () => {
         expect(manager.runtime.graphicEffectsManager.setScale).toHaveBeenCalledWith(target, 'height', 80);
         expect(target.setCostume).not.toHaveBeenCalled();
         expect(manager.runtime.renderer.drawMovieTexture).toHaveBeenCalled();
-        expect(manager.runtime._primitives.pen_stamp).not.toHaveBeenCalled();
         expect(manager.setTargetPosition.mock.invocationCallOrder[0])
             .toBeLessThan(manager.runtime.renderer.drawMovieTexture.mock.invocationCallOrder[0]);
         expect(manager.setTargetRotation.mock.invocationCallOrder[0])
@@ -2487,7 +2480,6 @@ describe('MovieAssetManager rendering performance', () => {
         ]]);
         manager.applyObjectDrawConfiguration = jest.fn();
         manager.applyProjection = jest.fn();
-        manager.runtime._primitives.pen_stamp = jest.fn();
 
         expect(manager.drawObject(target, {
             asset: 'Walk',
@@ -2497,7 +2489,6 @@ describe('MovieAssetManager rendering performance', () => {
 
         expect(target.setCostume).not.toHaveBeenCalled();
         expect(manager.runtime.renderer.drawMovieTexture).toHaveBeenCalled();
-        expect(manager.runtime._primitives.pen_stamp).not.toHaveBeenCalled();
     });
 
     test('captures scene draws without changing or stamping the target', () => {
@@ -2826,7 +2817,6 @@ describe('MovieAssetManager rendering performance', () => {
         manager.setTargetScale = jest.fn();
         manager.applyProjection = jest.fn();
         manager.runtime.graphicEffectsManager = {setScale: jest.fn()};
-        manager.runtime._primitives.pen_stamp = jest.fn();
         const context = {
             beginPath: jest.fn(),
             clearRect: jest.fn(),
@@ -2890,13 +2880,11 @@ describe('MovieAssetManager rendering performance', () => {
         expect(context.globalAlpha).toBe(0.65);
         expect(context.fillStyle).toBe('#ff0000');
         expect(manager.runtime.renderer.drawMovieTexture).toHaveBeenCalled();
-        expect(manager.runtime._primitives.pen_stamp).not.toHaveBeenCalled();
         expect(manager.getTargetState(target).penOnly).toBe(true);
     });
 
     test('keeps the inner radius hollow and lets the outer radius change the stamped size', () => {
         const manager = makeManager();
-        manager.runtime._primitives.pen_stamp = jest.fn();
         const context = {
             beginPath: jest.fn(),
             clearRect: jest.fn(),
@@ -2936,7 +2924,6 @@ describe('MovieAssetManager rendering performance', () => {
 
     test.each(['arc', 'circular segment'])('renders the %s angle range directly into the Pen layer', shape => {
         const manager = makeManager();
-        manager.runtime._primitives.pen_stamp = jest.fn();
         const context = {
             arc: jest.fn(),
             beginPath: jest.fn(),
@@ -2976,12 +2963,10 @@ describe('MovieAssetManager rendering performance', () => {
         ]);
         expect(context.fill).toHaveBeenCalledWith('evenodd');
         expect(manager.runtime.renderer.drawMovieTexture).toHaveBeenCalled();
-        expect(manager.runtime._primitives.pen_stamp).not.toHaveBeenCalled();
     });
 
     test('renders a zero-inner-radius arc as a sector instead of a circular segment', () => {
         const manager = makeManager();
-        manager.runtime._primitives.pen_stamp = jest.fn();
         const context = {
             arc: jest.fn(),
             beginPath: jest.fn(),
@@ -3025,7 +3010,6 @@ describe('MovieAssetManager rendering performance', () => {
         'bounds the %s bitmap while preserving its logical size',
         shape => {
             const manager = makeManager();
-            manager.runtime._primitives.pen_stamp = jest.fn();
             const context = {
                 arc: jest.fn(),
                 beginPath: jest.fn(),
@@ -3104,7 +3088,6 @@ describe('MovieAssetManager rendering performance', () => {
     test('renders a line between its two positions with the requested thickness', () => {
         const manager = makeManager();
         manager.runtime.graphicEffectsManager = {setScale: jest.fn()};
-        manager.runtime._primitives.pen_stamp = jest.fn();
         const context = {
             beginPath: jest.fn(),
             clearRect: jest.fn(),
@@ -3142,7 +3125,6 @@ describe('MovieAssetManager rendering performance', () => {
         expect(context.lineWidth).toBe(18);
         expect(manager.runtime.graphicEffectsManager.setScale).not.toHaveBeenCalled();
         expect(manager.runtime.renderer.drawMovieTexture).toHaveBeenCalled();
-        expect(manager.runtime._primitives.pen_stamp).not.toHaveBeenCalled();
     });
 
     test.each([
@@ -3153,7 +3135,6 @@ describe('MovieAssetManager rendering performance', () => {
         [0.2, -0.3, 100.7, 80.4, 0.5]
     ])('preserves line endpoints (%s, %s) to (%s, %s) at thickness %s', (x1, y1, x2, y2, thickness) => {
         const manager = makeManager();
-        manager.runtime._primitives.pen_stamp = jest.fn();
         manager.getCachedObjectImagePlane = jest.fn(() => ({}));
         const context = {
             beginPath: jest.fn(),
@@ -3210,7 +3191,6 @@ describe('MovieAssetManager rendering performance', () => {
         manager.setTargetScale = jest.fn();
         manager.applyProjection = jest.fn();
         manager.runtime.graphicEffectsManager = {setScale: jest.fn()};
-        manager.runtime._primitives.pen_stamp = jest.fn();
         const context = {
             arc: jest.fn(),
             beginPath: jest.fn(),
@@ -3305,7 +3285,6 @@ describe('MovieAssetManager rendering performance', () => {
         manager.setTargetRotation = jest.fn();
         manager.setTargetScale = jest.fn();
         manager.applyProjection = jest.fn();
-        manager.runtime._primitives.pen_stamp = jest.fn();
         const target = {
             getCostumeIndexByName: jest.fn(() => 0),
             getCostumes: () => [{name: 'costume1', skinId: 0}],
@@ -3345,7 +3324,6 @@ describe('MovieAssetManager rendering performance', () => {
                 manager.runtime.renderer.updateDrawableDirectionScale(target.drawableID, 90, [100, 100]);
             })
         };
-        manager.runtime._primitives.pen_stamp = jest.fn();
 
         const configuration = {
             asset: 'costume1',
@@ -3391,7 +3369,6 @@ describe('MovieAssetManager rendering performance', () => {
         manager.applyProjection = jest.fn();
         manager.publishFlatZBuffer = jest.fn();
         manager.runtime.graphicEffectsManager = {setScale: jest.fn()};
-        manager.runtime._primitives.pen_stamp = jest.fn();
         const video = {assetId: 'video', duration: 10, frameRate: 30, name: 'clip'};
         const frames = [{name: 'frame 4'}, {name: 'frame 8'}];
         manager.videos.set(target.id, [video]);
@@ -3688,7 +3665,6 @@ describe('MovieAssetManager rendering performance', () => {
         manager.applyProjection = jest.fn();
         manager.publishModelZBuffer = jest.fn();
         manager.queueObjectDraw = jest.fn();
-        manager.runtime._primitives.pen_stamp = jest.fn();
 
         expect(manager.drawObjectImmediately(target, {source: 'model', asset: 'Hero', frame: 4})).toBeUndefined();
         expect(manager.queueObjectDraw).not.toHaveBeenCalled();
@@ -3709,7 +3685,6 @@ describe('MovieAssetManager rendering performance', () => {
         manager.setTargetRotation = jest.fn();
         manager.setTargetScale = jest.fn();
         manager.applyProjection = jest.fn();
-        manager.runtime._primitives.pen_stamp = jest.fn();
         manager.models.set(target.id, [{assetId: 'model', name: 'Hero'}]);
         manager.getModelObject = jest.fn(async () => ({}));
         manager.getStageSize = () => [480, 360];
@@ -3733,31 +3708,27 @@ describe('MovieAssetManager rendering performance', () => {
         expect(manager.runtime.renderer.drawMovieTexture).toHaveBeenCalledTimes(1);
     });
 
-    test.each(['interpreter', 'compiled'])(
-        'commits an atomic Movie frame after %s erase-all execution',
-        executionPath => {
-            const manager = makeTimelineManager();
-            const penFX = {
-                beginFrame: jest.fn(() => true),
-                cancelFrame: jest.fn(),
-                commitFrame: jest.fn()
-            };
-            manager.attachFrameTransactions(penFX);
-            manager.timeline.renderedThisStep = true;
+    test('commits an atomic Movie frame after erase all', () => {
+        const manager = makeTimelineManager();
+        const penFX = {
+            beginFrame: jest.fn(() => true),
+            cancelFrame: jest.fn(),
+            commitFrame: jest.fn()
+        };
+        manager.attachFrameTransactions(penFX);
+        manager.timeline.renderedThisStep = true;
 
-            const result = executionPath === 'interpreter' ?
-                manager.runtime._primitives.pen_clear({}, {}) : manager.runtime.movieDrawing.clear();
+        const result = manager.runtime.movieDrawing.clear();
 
-            expect(result).toBeUndefined();
-            expect(penFX.beginFrame).toHaveBeenCalledTimes(1);
-            expect(penFX.commitFrame).not.toHaveBeenCalled();
+        expect(result).toBeUndefined();
+        expect(penFX.beginFrame).toHaveBeenCalledTimes(1);
+        expect(penFX.commitFrame).not.toHaveBeenCalled();
 
-            manager.handleTimelineAfterExecute();
+        manager.handleTimelineAfterExecute();
 
-            expect(penFX.commitFrame).toHaveBeenCalledTimes(1);
-            expect(penFX.cancelFrame).not.toHaveBeenCalled();
-        }
-    );
+        expect(penFX.commitFrame).toHaveBeenCalledTimes(1);
+        expect(penFX.cancelFrame).not.toHaveBeenCalled();
+    });
 
     test.each(['interpreter', 'compiled'])(
         'automatically resets %s render-frame scripts inside the Movie transaction',
@@ -3794,37 +3765,33 @@ describe('MovieAssetManager rendering performance', () => {
         }
     );
 
-    test.each(['interpreter', 'compiled'])(
-        'redraws the default backdrop into the Movie surface without yielding after %s erase-all execution',
-        executionPath => {
-            const manager = makeTimelineManager();
-            manager.runtime.targets = [{
-                currentCostume: 0,
-                isStage: true,
-                sprite: {
-                    costumes: [{assetId: 'cd21514d0531fdffb22204e0ec5ed84a'}]
-                }
-            }];
-            manager.runtime.renderer._backgroundColor4f = [1, 1, 1, 1];
-            manager.runtime.renderer.setBackgroundColor = jest.fn();
-            const penFX = {
-                beginFrame: jest.fn(() => true),
-                drawDefaultBackground: jest.fn()
-            };
-            manager.attachFrameTransactions(penFX);
-            penFX.drawDefaultBackground.mockClear();
-            manager.runtime.renderer.setBackgroundColor.mockClear();
-            manager.timeline.renderedThisStep = true;
+    test('redraws the default backdrop into the Movie surface without yielding after erase all', () => {
+        const manager = makeTimelineManager();
+        manager.runtime.targets = [{
+            currentCostume: 0,
+            isStage: true,
+            sprite: {
+                costumes: [{assetId: 'cd21514d0531fdffb22204e0ec5ed84a'}]
+            }
+        }];
+        manager.runtime.renderer._backgroundColor4f = [1, 1, 1, 1];
+        manager.runtime.renderer.setBackgroundColor = jest.fn();
+        const penFX = {
+            beginFrame: jest.fn(() => true),
+            drawDefaultBackground: jest.fn()
+        };
+        manager.attachFrameTransactions(penFX);
+        penFX.drawDefaultBackground.mockClear();
+        manager.runtime.renderer.setBackgroundColor.mockClear();
+        manager.timeline.renderedThisStep = true;
 
-            const result = executionPath === 'interpreter' ?
-                manager.runtime._primitives.pen_clear({}, {}) : manager.runtime.movieDrawing.clear();
+        const result = manager.runtime.movieDrawing.clear();
 
-            expect(result).toBeUndefined();
-            expect(penFX.beginFrame).toHaveBeenCalledTimes(1);
-            expect(manager.runtime.renderer.setBackgroundColor).toHaveBeenCalledWith(0, 0, 0, 0);
-            expect(penFX.drawDefaultBackground).toHaveBeenCalledWith([1, 1, 1, 1]);
-        }
-    );
+        expect(result).toBeUndefined();
+        expect(penFX.beginFrame).toHaveBeenCalledTimes(1);
+        expect(manager.runtime.renderer.setBackgroundColor).toHaveBeenCalledWith(0, 0, 0, 0);
+        expect(penFX.drawDefaultBackground).toHaveBeenCalledWith([1, 1, 1, 1]);
+    });
 
     test('renders the requested video and frame as one operation', () => {
         const manager = makeManager();

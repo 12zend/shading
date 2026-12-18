@@ -1,4 +1,3 @@
-import installLegacyDrawingBlocks from './legacy-drawing-blocks';
 import installMovieBlockDefinitions from './movie-block-definitions';
 import LazyScratchBlocks from './tw-lazy-scratch-blocks';
 import installBlockNumberScrubbing from './block-number-scrubbing';
@@ -175,7 +174,6 @@ export default function (vm, locale = 'en') {
     const eventColors = ScratchBlocks.Colours.event;
 
     installMovieBlockDefinitions(ScratchBlocks, translate);
-    installLegacyDrawingBlocks(ScratchBlocks, translate);
 
     ScratchBlocks.Blocks.sound_sounds_menu.init = function () {
         const json = jsonForMenuBlock('SOUND_MENU', soundsMenu, soundColors, []);

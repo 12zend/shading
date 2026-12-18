@@ -907,53 +907,6 @@ class ScriptTreeGenerator {
                 })
             });
 
-        case 'pen_clear':
-            return new IntermediateStackBlock(StackOpcode.PEN_CLEAR);
-        case 'pen_changePenColorParamBy':
-            return new IntermediateStackBlock(StackOpcode.PEN_COLOR_PARAM_CHANGE, {
-                param: this.descendInputOfBlock(block, 'COLOR_PARAM').toType(InputType.STRING),
-                value: this.descendInputOfBlock(block, 'VALUE').toType(InputType.NUMBER)
-            });
-        case 'pen_changePenHueBy':
-            return new IntermediateStackBlock(StackOpcode.PEN_COLOR_HUE_CHANGE_LEGACY, {
-                hue: this.descendInputOfBlock(block, 'HUE').toType(InputType.NUMBER)
-            });
-        case 'pen_changePenShadeBy':
-            return new IntermediateStackBlock(StackOpcode.PEN_COLOR_SHADE_CHANGE_LEGACY, {
-                shade: this.descendInputOfBlock(block, 'SHADE').toType(InputType.NUMBER)
-            });
-        case 'pen_penDown':
-            return new IntermediateStackBlock(StackOpcode.PEN_DOWN);
-        case 'pen_penUp':
-            return new IntermediateStackBlock(StackOpcode.PEN_UP);
-        case 'pen_setPenColorParamTo':
-            return new IntermediateStackBlock(StackOpcode.PEN_COLOR_PARAM_SET, {
-                param: this.descendInputOfBlock(block, 'COLOR_PARAM').toType(InputType.STRING),
-                value: this.descendInputOfBlock(block, 'VALUE').toType(InputType.NUMBER)
-            });
-        case 'pen_setPenColorToColor':
-            return new IntermediateStackBlock(StackOpcode.PEN_COLOR_SET, {
-                color: this.descendInputOfBlock(block, 'COLOR')
-            });
-        case 'pen_setPenHueToNumber':
-            return new IntermediateStackBlock(StackOpcode.PEN_COLOR_HUE_SET_LEGACY, {
-                hue: this.descendInputOfBlock(block, 'HUE').toType(InputType.NUMBER)
-            });
-        case 'pen_setPenShadeToNumber':
-            return new IntermediateStackBlock(StackOpcode.PEN_COLOR_SHADE_SET_LEGACY, {
-                shade: this.descendInputOfBlock(block, 'SHADE').toType(InputType.NUMBER)
-            });
-        case 'pen_setPenSizeTo':
-            return new IntermediateStackBlock(StackOpcode.PEN_SIZE_SET, {
-                size: this.descendInputOfBlock(block, 'SIZE').toType(InputType.NUMBER)
-            });
-        case 'pen_changePenSizeBy':
-            return new IntermediateStackBlock(StackOpcode.PEN_SIZE_CHANGE, {
-                size: this.descendInputOfBlock(block, 'SIZE').toType(InputType.NUMBER)
-            });
-        case 'pen_stamp':
-            return new IntermediateStackBlock(StackOpcode.PEN_STAMP);
-
         case 'procedures_call': {
             const procedureCode = block.mutation.proccode;
 
