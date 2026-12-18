@@ -153,7 +153,6 @@ VM ごとに 1 個の `MovieAssetManager` を持つ。主な責務は次のと�
 #### Objects の合成規則
 
 - `objects_grouping` の子ブロックは、現在の frame の 1 つのグループとして収集する。サブスタック内のエフェクトは、それより上で同じグループに描いた内容にだけ掛かる。描画が非同期で待機中の場合、以降のエフェクトはグループ内の描画がすべて終わってから適用する。
-- `objects_grouping` は以前、2 つ目のサブスタック（`SUBSTACK2`、エフェクト）を持つ E 字型だった。古いプロジェクトやバックパックを読み込むと、`SUBSTACK2` のスタックを `SUBSTACK` の末尾へ連結する。
 - `objects_transform` は位置、アンカー、回転、スケールを親から子へ累積する。
 - `objects_composite` の不透明度は 0〜100 % を 0〜1 に変換する。
 - ブレンドモードは `normal`、`add`、`mul`、`screen`、`overlay`、`darken`、`lighten`、`color dodge`。

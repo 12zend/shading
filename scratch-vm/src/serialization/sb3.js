@@ -17,9 +17,6 @@ const MathUtil = require('../util/math-util');
 const StringUtil = require('../util/string-util');
 const VariableUtil = require('../util/variable-util');
 const compress = require('./tw-compress-sb3');
-const {restoreNumberTimeInputs} = require('../lib/time-input-compatibility');
-const {restoreDrawMediaInputs} = require('../lib/draw-media-input-compatibility');
-const {mergeGroupingEffects} = require('../lib/grouping-effects-compatibility');
 
 const {loadCostume} = require('../import/load-costume.js');
 const {loadSound} = require('../import/load-sound.js');
@@ -380,30 +377,6 @@ const serializeBlocks = function (blocks) {
 };
 
 /**
- * Restore retired time inputs, draw media fields and grouping effects in backpack/shared blocks, keeping the root
- * first.
- * @param {Block[]} blocks Imported deserialized blocks.
- * @returns {Block[]} Restored blocks.
- */
-const restoreStandaloneInputs = blocks => {
-    if (!Array.isArray(blocks)) return blocks;
-    const blockMap = {};
-    for (const block of blocks) {
-        if (block && block.id) blockMap[block.id] = block;
-    }
-    const restoredTime = restoreNumberTimeInputs(blockMap, uid);
-    const restoredDrawMedia = restoreDrawMediaInputs(blockMap, uid);
-    const mergedGroupingEffects = mergeGroupingEffects(blockMap);
-    if (!restoredTime && !restoredDrawMedia && !mergedGroupingEffects) return blocks;
-    const ordered = blocks.filter(block => block && blockMap[block.id] === block);
-    const known = new Set(ordered);
-    for (const block of Object.values(blockMap)) {
-        if (!known.has(block)) ordered.push(block);
-    }
-    return ordered;
-};
-
-/**
  * @param {unknown} blocks Output of serializeStandaloneBlocks
  * @returns {{blocks: Block[], extensionURLs: Map<string, string>}}
  */
@@ -417,14 +390,14 @@ const deserializeStandaloneBlocks = blocks => {
             extensionURLs.set(id, url);
         }
         return {
-            blocks: restoreStandaloneInputs(blocks.blocks),
+            blocks: blocks.blocks,
             extensionURLs
         };
     }
 
     // Vanilla Scratch format is just a list of block objects
     return {
-        blocks: restoreStandaloneInputs(blocks),
+        blocks,
         extensionURLs: new Map()
     };
 };
@@ -1218,9 +1191,6 @@ const parseScratchObject = function (object, runtime, extensions, zip, assets) {
     }
     if (Object.prototype.hasOwnProperty.call(object, 'blocks')) {
         deserializeBlocks(object.blocks);
-        restoreNumberTimeInputs(object.blocks, uid);
-        restoreDrawMediaInputs(object.blocks, uid);
-        mergeGroupingEffects(object.blocks);
         // Take a second pass to create objects and add extensions
         for (const blockId in object.blocks) {
             if (!Object.prototype.hasOwnProperty.call(object.blocks, blockId)) continue;

@@ -83,7 +83,7 @@ describe('Objects animation values', () => {
         expect(posterizeTime(10, 0)).toBe(0);
     });
 
-    test('preserves unbounded endpoints restored from retired time fields', () => {
+    test('handles unbounded time endpoints', () => {
         expect(isTimeWithin(99, 100, 'Infinity')).toBe(false);
         expect(isTimeWithin(100, 100, 'Infinity')).toBe(true);
         expect(isTimeWithin(120, 100, 'Infinity')).toBe(true);
