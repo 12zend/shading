@@ -34,7 +34,6 @@ src/lib/plugins/
 ├── storage.js            IndexedDB / メモリの保存層
 ├── missing-blocks.js     未インストールプラグインのブロック用プレースホルダー
 ├── official-installer.js /install ページ用の公式プラグイン一括取得・検証・保存
-├── legacy-plugin-opcodes.json  旧内蔵 Looks opcode → 公式プラグイン id の対応表
 └── ui/                   プラグインから使う共通 UI（プリセットピッカー、サムネイル描画）
 ```
 
@@ -445,9 +444,8 @@ API 一覧は [PLUGINS.md](PLUGINS.md#apishading) にあります。ここでは
 1. `await manager.ready`（起動時の全プラグイン有効化を待つ）。
 2. `orphanData` をクリアし、`shadingPlugins` を `projectReferences` として記録。
 3. 未有効化の参照を「不足プラグイン」とし、その `extensions` のプロキシを用意。
-4. **旧プロジェクト対応**: 本体にもプラグインにも無い `penfx_*` opcode（`penfx_menu_*`、`shader_*`、本体の PenFX
-   メソッドは除く）を `legacy-plugin-opcodes.json` で所有プラグインに対応付け、不足プラグインに加える
-   （`^gs[a-z0-9]+$` は `genshade`、対応が無いものは id `unknown`）。
+4. 本体にもプラグインにも無い `penfx_*` opcode（`penfx_menu_*`、`shader_*`、本体の PenFX メソッドは除く）を
+   id `unknown` の不足プラグインにまとめる（`opcodes` に列挙）。
 5. 登録済みの `deserialize(project[key])` と `onLoad(projectJSON)` をすべて並行実行して待つ（例外はログのみ）。
 6. 元の `deserializeProject` を実行し、`missingPlugins` イベントを発行（`PluginHost` が Plugins タブを開く）。
 
@@ -567,5 +565,5 @@ Objects と Simulation のカテゴリーへのブロック追加は、`scratch-
 - **拡張プロキシは解除されない**: 一度登録されたカテゴリ id は、セッション中 VM に（空のカテゴリとして）残ります。
 - **ブロックの実行規則**: AGENTS.md のブロック規則（Promise を返さない、render ループ内で途中フレームを出さない、
   作成系ブロックの冪等性など）はプラグインのブロックにも適用されます。
-- 旧 Looks opcode と `penfx_menu_shader_penfx_builtins_*` のメニュー名は保存済みプロジェクトが参照しているため、
-  変更しないでください。`legacy-plugin-opcodes.json` は shading-plugins から生成されたものです。
+- 公式プラグインの Looks opcode と `penfx_menu_shader_penfx_builtins_*` のメニュー名は本体に内蔵していた頃の名前です。
+  互換性は保たないので（AGENTS.md）、shading-plugins 側で変えてもかまいません。

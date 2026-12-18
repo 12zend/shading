@@ -14,7 +14,6 @@ import {
     parseShaderZip
 } from '../../../scratch-vm/src/lib/pen-fx/shader-package';
 import {registerEngineProgram} from '../../../scratch-render/src/pen-fx/engine';
-import legacyOpcodes from '../../../src/lib/plugins/legacy-plugin-opcodes.json';
 
 const {catalog: genshadeCatalog} = requirePluginModule('genshade', 'lib/blocks.js');
 const {easyBlocks} = requirePluginModule('easy', 'lib/presets.js');
@@ -94,24 +93,9 @@ describe('Pen FX custom shader packages', () => {
             'AMOUNT,TINT_X,TINT_Y,TINT_Z,MODE,MIX')).toBe(true);
     });
 
-    test('the official plugins provide every Looks block that used to be built in, under the same opcodes', () => {
+    test('the official plugins register their Looks blocks', () => {
         const vm = {runtime: {renderer: {}}, getLocale: () => 'en'};
         const penFX = new (createPenFXClass(vm))();
-        const provided = new Set();
-        for (const opcodes of penFX.customShaders.getPluginOpcodes().values()) {
-            for (const opcode of opcodes) provided.add(opcode);
-        }
-        for (const pluginId of Object.keys(legacyOpcodes.plugins)) {
-            for (const opcode of legacyOpcodes.plugins[pluginId]) {
-                if (!provided.has(opcode) && typeof penFX[opcode] !== 'function') {
-                    throw new Error(`${pluginId} does not provide ${opcode}`);
-                }
-            }
-        }
-        for (const descriptor of genshadeCatalog) {
-            expect(new RegExp(legacyOpcodes.genshadePattern).test(`gs${descriptor.id.slice(9).replace(/[^a-zA-Z0-9]/g, '')}`))
-                .toBe(true);
-        }
         const toolbox = penFX.customShaders.getToolboxBlocks();
         expect(toolbox.find(block => block && block.opcode === 'contrast')).toMatchObject({
             text: 'contrast value: [VALUE] pivot: [PIVOT] mix: [MIX] %'

@@ -28,12 +28,6 @@ import {
 // shaders saved in the project. The package format itself is in shader-package.js.
 
 const CUSTOM_SHADER_PROJECT_KEY = 'penFXShaders';
-// Menus that projects saved by old versions reference directly. Effect plugins register their own legacy menus.
-const CORE_LEGACY_MENUS = {
-    boolean: ['false', 'true'],
-    blendMode: BLEND_MODES
-};
-
 // The blend mode block is part of the core Looks category; every effect honours it.
 const CORE_PACKAGE = {
     format: CUSTOM_SHADER_FORMAT,
@@ -718,7 +712,6 @@ class PenFXCustomShaderManager extends EventEmitter {
         const addStatic = (name, items) => {
             menus[name] = {acceptReporters: true, items: items.slice()};
         };
-        for (const name of Object.keys(CORE_LEGACY_MENUS)) addStatic(name, CORE_LEGACY_MENUS[name]);
         const addMenus = (source, label) => {
             try {
                 Object.assign(menus, callWithLocale(source, locale, {}));

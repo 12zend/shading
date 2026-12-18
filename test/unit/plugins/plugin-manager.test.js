@@ -185,7 +185,7 @@ describe('plugin manager', () => {
         expect(other.getExports('text-tools').state.data).toEqual({font: 'Mono'});
     });
 
-    test('names the official plugin needed by Looks blocks from projects made before plugins', async () => {
+    test('lists Looks blocks that no plugin provides or names as unknown', async () => {
         const vm = createVM();
         const manager = new ShadingPluginManager(vm, {storage: new MemoryPluginStorage()});
         await manager.init();
@@ -197,8 +197,12 @@ describe('plugin manager', () => {
         const missing = jest.fn();
         manager.on('missingPlugins', missing);
         await vm.deserializeProject(project);
-        const ids = missing.mock.calls[0][0].map(plugin => plugin.id).sort();
-        expect(ids).toEqual(['blur', 'genshade']);
+        expect(missing.mock.calls[0][0]).toEqual([{
+            id: 'unknown',
+            name: '',
+            version: '',
+            opcodes: ['penfx_gaussianBlur', 'penfx_gsquintquintbloombloom']
+        }]);
         // The blocks stay in the project; running a missing block does nothing instead of failing.
         expect(vm.runtime.targets[0].blocks.getBlock('a').opcode).toBe('penfx_gaussianBlur');
     });

@@ -7,7 +7,6 @@ import {createModuleSystem} from './module-loader';
 import {createPluginAPI} from './api';
 import {createDefaultStorage} from './storage';
 import {installInputPresetFields} from './ui/input-presets';
-import legacyOpcodes from './legacy-plugin-opcodes.json';
 import {registerObjectBlocks} from '../../../scratch-vm/src/lib/object-blocks';
 import {registerSimulationBlocks} from '../../../scratch-vm/src/lib/simulation-blocks';
 
@@ -22,13 +21,6 @@ const RESERVED_PROJECT_KEYS = new Set([
     'targets', 'monitors', 'extensions', 'extensionURLs', 'extensionStorage', 'meta', 'customFonts',
     PROJECT_KEY, 'penFXShaders', 'movie', 'movieAssets', 'movieTimeline', 'timeline', 'shading', 'mb3'
 ]);
-
-const LEGACY_OPCODE_OWNERS = new Map();
-for (const pluginId of Object.keys(legacyOpcodes.plugins)) {
-    for (const opcode of legacyOpcodes.plugins[pluginId]) LEGACY_OPCODE_OWNERS.set(opcode, pluginId);
-}
-const legacyOwnerOf = opcode => LEGACY_OPCODE_OWNERS.get(opcode) ||
-    (new RegExp(legacyOpcodes.genshadePattern).test(opcode) ? 'genshade' : null);
 
 const readFileAsArrayBuffer = file => {
     if (file && typeof file.arrayBuffer === 'function') return file.arrayBuffer();
@@ -967,20 +959,15 @@ class ShadingPluginManager extends EventEmitter {
                     }
                 }
             }
-            for (const opcode of this._unknownPenFXOpcodes(projectJSON)) {
-                const owner = legacyOwnerOf(opcode);
-                const id = owner || 'unknown';
-                if (owner && this.isActive(owner)) continue;
-                if (!missing.has(id)) {
-                    missing.set(id, {
-                        id,
-                        name: owner ? (legacyOpcodes.names[owner] || owner) : '',
-                        version: '',
-                        opcodes: []
-                    });
-                }
-                const entry = missing.get(id);
-                entry.opcodes = (entry.opcodes || []).concat(`penfx_${opcode}`);
+            // Looks blocks that no installed plugin provides and that no plugin reference names.
+            const unknownOpcodes = this._unknownPenFXOpcodes(projectJSON);
+            if (unknownOpcodes.length > 0) {
+                missing.set('unknown', {
+                    id: 'unknown',
+                    name: '',
+                    version: '',
+                    opcodes: unknownOpcodes.map(opcode => `penfx_${opcode}`)
+                });
             }
             this.missingPlugins = Array.from(missing.values());
             const data = [];
@@ -1132,5 +1119,5 @@ const installPluginManager = (vm, options) => {
     return manager;
 };
 
-export {PROJECT_KEY, RESERVED_PROJECT_KEYS, ShadingPluginManager, installPluginManager, legacyOwnerOf};
+export {PROJECT_KEY, RESERVED_PROJECT_KEYS, ShadingPluginManager, installPluginManager};
 export default installPluginManager;
