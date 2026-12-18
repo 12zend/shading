@@ -11,7 +11,7 @@ const times = (a, b) => reporter('operator_multiply', {NUM1: a, NUM2: b});
 const drawAtTime = {
     opcode: 'objects_draw',
     fields: {SOURCE: 'costume'},
-    inputs: {PX: times(reporter('objects_timelineTime'), 100), PY: 0, PZ: 480}
+    inputs: {PX: times(reporter('sensing_timer'), 100), PY: 0, PZ: 480}
 };
 
 const motionBlur = (samples, substack, angle = 180, phase = -90) => ({
@@ -113,7 +113,7 @@ describe.each([true, false])('time sampling blocks (compiler %s)', compiler => {
             echo('add', [{
                 opcode: 'data_setvariableto',
                 fields: {VARIABLE: 'seen'},
-                inputs: {VALUE: reporter('objects_timelineTime')}
+                inputs: {VALUE: reporter('sensing_timer')}
             }, drawAtTime], 4),
             {opcode: 'data_setvariableto', fields: {VARIABLE: 'after'}, inputs: {VALUE: reporter('data_variable', {}, {
                 VARIABLE: 'seen'

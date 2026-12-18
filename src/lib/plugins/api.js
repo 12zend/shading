@@ -321,7 +321,7 @@ const createPluginAPI = (manager, record) => {
             MAX_TIME_SAMPLES,
             posterizeTime,
             getFramerate: () => getProjectFramerate(vm.runtime),
-            // A stable id for the calling block instance (target, block and repeat/instance path).
+            // A stable id for the calling block instance (target and block).
             getInstanceId: util => getObjectInstanceId(util),
             hash: hashString,
             // Fonts text can be drawn with ({name, value}); value is what `draw` takes as the text asset.

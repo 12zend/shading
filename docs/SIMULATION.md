@@ -28,13 +28,10 @@ fps を 30 から 60 にしても、同じ時刻の状態は同じです。
 
 | reader | 基準の時刻 | 適用するスコープ | 使うもの |
 | --- | --- | --- | --- |
-| `objects`（既定） | タイムライン時刻（描画は `configuration.evaluationTime`） | すべて（legacy を含む） | Objects のレポーター、描画の時間範囲、ビデオ、シミュレーションの読み取り、剛体の姿勢、`shading.objects.getTime` |
-| `timer` | プロジェクトタイマー | legacy 以外 | `operator_easing` |
-| `timeline` | タイムライン時刻 | legacy 以外 | PenFX の `u_time` / `u_frame` |
+| `objects`（既定） | タイムライン時刻（描画は `configuration.evaluationTime`） | すべて | Objects のレポーター、描画の時間範囲、ビデオ、シミュレーションの読み取り、剛体の姿勢、`shading.objects.getTime` |
+| `timer` | プロジェクトタイマー | すべて | `operator_easing` |
+| `timeline` | タイムライン時刻 | すべて | PenFX の `u_time` / `u_frame` |
 
-- 非表示の旧時間ブロック（`objects_timeOffset`、`timeRange`、`timeScale`、`timeLoop`、`timeFreeze`、`timeReverse`、
-  `timeRemap`、`repeat` の時間オフセット）のスコープは `legacy: true` です。easing と PenFX は legacy スコープを無視するので、
-  既存プロジェクトの easing と PenFX の値は変わりません。
 - シミュレーションのステップの中では、どの reader もステップのシミュレーション時刻を返します。
 - PenFX の `u_time` はブロックが実行された時点で計算し、uniform として frame graph のエフェクトに入ります。
   後で flush されても、そのブロックのスレッドの時刻のままです。
@@ -68,7 +65,7 @@ fps を 30 から 60 にしても、同じ時刻の状態は同じです。
   音（`sound_playattime`、ビデオ音声）は基準サンプルの評価中だけ鳴り、中で書き換えた変数は基準サンプルの値で終わります。
 - 描画コストはサンプル数倍です。
 
-実装: 各サンプルは `legacy: false` のオフセットスコープ付きで `runGroupingBranch` され、frame graph の
+実装: 各サンプルはオフセットスコープ付きで `runGroupingBranch` され、frame graph の
 `TimeSample` ノードの下の Group（`sample: {weight, operation, order, reference}`）に集まります。
 実行時は `executeFrameGraphTimeSample` がサンプルごとに `beginLayer` / `endLayer` で描き、PenFX エンジンの
 `accumulateLayer` で蓄積バッファーへ足し、`endAccumulation` で一度だけ合成します。蓄積バッファーは WebGL2 で

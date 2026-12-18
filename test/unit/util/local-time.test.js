@@ -39,14 +39,10 @@ describe('local time scopes', () => {
             expect(at('posterize', 12, 0, time)).toBe(posterizeTime(time, 12));
         }
     });
-
-    test('are not legacy scopes', () => {
-        for (const mode of LOCAL_TIME_MODES) expect(createLocalTimeScope(mode, 1, 0).legacy).toBe(false);
-    });
 });
 
-// Records, per draw, the time three readers see: easing (project timer), Objects (timeline time reporter) and the
-// PenFX reader (what u_time uses), through a probe block contributed to the Objects category.
+// Records, per draw, the time three readers see: easing (project timer), Objects (a probe reporter reading the Objects
+// time) and the PenFX reader (what u_time uses), through probe blocks contributed to the Objects category.
 const probeProject = scopes => {
     let body = [
         {opcode: 'objects_probe'},
@@ -59,7 +55,7 @@ const probeProject = scopes => {
                     fields: {TYPE: 'PowerIn'},
                     inputs: {V0: 0, V1: 1, T0: 0, T1: 1, POWER: 1, SPEED: 0}
                 },
-                PY: {opcode: 'objects_timelineTime'},
+                PY: {opcode: 'objects_probeTime'},
                 PZ: 480
             }
         }
@@ -76,11 +72,15 @@ const loadProbe = async (scopes, compiler) => {
     const probes = [];
     registerObjectBlocks(harness.vm, {
         id: 'probe',
-        blocks: [{opcode: 'probe', blockType: 'command', text: 'probe'}],
+        blocks: [
+            {opcode: 'probe', blockType: 'command', text: 'probe'},
+            {opcode: 'probeTime', blockType: 'reporter', text: 'probe time'}
+        ],
         methods: {
             probe: (args, util) => {
                 probes.push(getEvaluationTime(harness.runtime, util, {reader: 'timeline'}));
-            }
+            },
+            probeTime: (args, util) => getEvaluationTime(harness.runtime, util)
         }
     });
     harness.runtime.getTargetForStage();

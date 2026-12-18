@@ -57,7 +57,7 @@ const reporter = (opcode, inputs = {}, fields = {}) => ({opcode, inputs, fields}
 const drawAtTime = {
     opcode: 'objects_draw',
     fields: {SOURCE: 'costume'},
-    inputs: {PX: reporter('operator_multiply', {NUM1: reporter('objects_timelineTime'), NUM2: 100}), PY: 0, PZ: 480}
+    inputs: {PX: reporter('operator_multiply', {NUM1: reporter('sensing_timer'), NUM2: 100}), PY: 0, PZ: 480}
 };
 const playSound = {opcode: 'sound_playattime', inputs: {SOUND_MENU: 'pop', T1: 0, T2: 10, SPEED: 1, VOLUME: 100}};
 

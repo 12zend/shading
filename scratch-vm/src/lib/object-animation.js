@@ -1,5 +1,5 @@
 import {calculateEasingProgress, normalizeEasingType} from './movie-easing';
-import {getTimeRangeProgress, isTimeInRange} from './time-range';
+import {isTimeInRange} from './time-range';
 
 const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, value));
 
@@ -86,7 +86,7 @@ const evaluateBezierPath = (path, component, time) => {
         (progress * progress * progress * end);
 };
 
-const TIME_SCOPE_TYPES = ['range', 'offset', 'scale', 'loop', 'pingpong', 'freeze', 'reverse', 'remap', 'posterize'];
+const TIME_SCOPE_TYPES = ['offset', 'scale', 'loop', 'freeze', 'reverse', 'remap', 'posterize'];
 
 // The modes of the local time block (objects_localTime) and the time scope each creates.
 const LOCAL_TIME_MODES = ['offset', 'speed', 'posterize', 'freeze', 'loop', 'reverse', 'remap'];
@@ -165,31 +165,18 @@ const evaluateNumberCurve = (curve, time) => {
     return from + ((to - from) * segment.progress);
 };
 
-const evaluateStepCurve = (curve, time) => {
-    const points = parseCurvePoints(curve);
-    if (!points.length) return '';
-    const currentTime = finiteNumber(time);
-    let result = points[0].value;
-    for (const point of points) {
-        if (point.time > currentTime) break;
-        result = point.value;
-    }
-    return result;
-};
-
 const transformTimeByScope = (time, requestedScope) => {
     const scope = requestedScope && typeof requestedScope === 'object' ? requestedScope : {};
     const type = TIME_SCOPE_TYPES.includes(scope.type) ? scope.type : '';
     const currentTime = finiteNumber(time);
-    if (type === 'range') return currentTime - finiteNumber(scope.start);
     if (type === 'offset') return currentTime - finiteNumber(scope.offset);
     if (type === 'scale') {
-        // Speed changes around `pivot` (0 for the legacy block): the pivot time stays where it is.
+        // Speed changes around `pivot`: the pivot time stays where it is.
         const pivot = finiteNumber(scope.pivot);
         return pivot + ((currentTime - pivot) * finiteNumber(scope.scale, 1));
     }
     if (type === 'loop') {
-        // Loops of `duration` that start at `start` (0 for the legacy block).
+        // Loops of `duration` that start at `start`.
         const duration = Math.abs(finiteNumber(scope.duration));
         const start = finiteNumber(scope.start);
         return duration > 0 ? start + positiveModulo(currentTime - start, duration) : start;
@@ -197,12 +184,6 @@ const transformTimeByScope = (time, requestedScope) => {
     if (type === 'posterize') {
         const fps = finiteNumber(scope.framerate);
         return fps > 0 ? quantizeTime(currentTime, fps) : currentTime;
-    }
-    if (type === 'pingpong') {
-        const duration = Math.abs(finiteNumber(scope.duration));
-        if (duration <= 0) return 0;
-        const cycle = positiveModulo(currentTime, duration * 2);
-        return cycle <= duration ? cycle : (duration * 2) - cycle;
     }
     if (type === 'freeze') return finiteNumber(scope.time);
     if (type === 'reverse') return finiteNumber(scope.duration) - currentTime;
@@ -222,19 +203,16 @@ const getEvaluationThread = (runtime, util) => {
     return sequencer && sequencer.activeThread ? sequencer.activeThread : null;
 };
 
-// Time scopes from the time blocks that are part of the time evaluation model (objects_localTime and the
-// time-sampling blocks). Scopes marked `legacy` come from the hidden compatibility time blocks: they keep affecting
-// only the Objects time readers, as they always have, and never easing or PenFX.
+// Time scopes of the time blocks around the evaluated block (objects_localTime and the time-sampling blocks).
 const getContextTimeScopes = thread => (
-    thread && Array.isArray(thread.objectTimeScopes) ?
-        thread.objectTimeScopes.filter(scope => scope && !scope.legacy) : []
+    thread && Array.isArray(thread.objectTimeScopes) ? thread.objectTimeScopes.filter(Boolean) : []
 );
 
 const hasContextTimeScopes = thread => getContextTimeScopes(thread).length > 0;
 
 /**
  * The value of Scratch's timer block (sensing_timer) for a thread: the project timer mapped through the thread's
- * non-legacy time scopes, so `timer` inside a local time block reads t' like easing and the Objects time do.
+ * time scopes, so `timer` inside a local time block reads t' like easing and the Objects time do.
  * Outside a local time block, or inside a simulation step (whose timer is fixed), it is the timer unchanged.
  * @param {object} thread The thread evaluating the block.
  * @param {number} timer The project timer, seconds.
@@ -256,8 +234,7 @@ const getObjectTime = (runtime, util, configuration = null) => {
         time = finiteNumber(util.ioQuery('clock', 'projectTimer'));
     }
     const thread = util && util.thread;
-    const offset = thread ? finiteNumber(thread.objectTimeOffset) : 0;
-    return evaluateTimeScopes(time - offset, thread && thread.objectTimeScopes);
+    return evaluateTimeScopes(time, getContextTimeScopes(thread));
 };
 
 const getProjectTimer = (runtime, util) => {
@@ -275,10 +252,10 @@ const getTimelineTime = runtime => {
  * The time a block is evaluated at: the one place every time reader goes through.
  *
  * - reader 'objects' (default): Objects reporters, draw time windows, video, simulation reads. The timeline time
- *   (or the draw's evaluation time) with every time scope of the thread, legacy ones included.
- * - reader 'timer': operator_easing. The project timer, with only the thread's non-legacy time scopes, so outside
- *   them (or inside legacy scopes only) it is exactly the project timer, as before.
- * - reader 'timeline': PenFX u_time / u_frame. The timeline time with only the non-legacy time scopes.
+ *   (or the draw's evaluation time) with the thread's time scopes.
+ * - reader 'timer': operator_easing. The project timer with the thread's time scopes; outside them it is exactly the
+ *   project timer.
+ * - reader 'timeline': PenFX u_time / u_frame. The timeline time with the thread's time scopes.
  * Inside a simulation step every reader returns the step's simulation time.
  *
  * @param {Runtime} runtime The VM runtime.
@@ -294,58 +271,6 @@ const getEvaluationTime = (runtime, util, {reader = 'objects', configuration = n
     const base = reader === 'timer' ? getProjectTimer(runtime, util) : getTimelineTime(runtime);
     const scopes = getContextTimeScopes(thread);
     return scopes.length ? evaluateTimeScopes(base, scopes) : base;
-};
-
-const calculateAnimationValue = ({from, to, start, end, easing, power = 2}, time) => {
-    const startValue = finiteNumber(from);
-    const endValue = finiteNumber(to);
-    const progress = getTimeRangeProgress(finiteNumber(time), finiteNumber(start), finiteNumber(end));
-    if (progress <= 0) return startValue;
-    if (progress >= 1) return endValue;
-    const eased = calculateEasingProgress(normalizeEasingType(easing), progress, power);
-    return startValue + ((endValue - startValue) * eased);
-};
-
-const calculateLoopValue = (from, to, duration, time) => {
-    const startValue = finiteNumber(from);
-    const endValue = finiteNumber(to);
-    const period = Math.abs(finiteNumber(duration));
-    if (period <= 0) return startValue;
-    const progress = positiveModulo(finiteNumber(time), period) / period;
-    return startValue + ((endValue - startValue) * progress);
-};
-
-const calculatePingPongValue = (from, to, duration, time) => {
-    const startValue = finiteNumber(from);
-    const endValue = finiteNumber(to);
-    const period = Math.abs(finiteNumber(duration));
-    if (period <= 0) return startValue;
-    const cycle = positiveModulo(finiteNumber(time), period) / period;
-    const progress = cycle <= 0.5 ? cycle * 2 : (1 - cycle) * 2;
-    return startValue + ((endValue - startValue) * progress);
-};
-
-// Deterministic integer hash returning a value in [-1, 1]. It deliberately avoids Math.random so
-// seeking to a frame and rendering that frame offline always produce exactly the same result.
-const seededNoise = (index, seed) => {
-    let value = (Math.trunc(index) ^ Math.imul(Math.trunc(seed), 0x45d9f3b)) | 0;
-    value = Math.imul(value ^ (value >>> 16), 0x45d9f3b);
-    value = Math.imul(value ^ (value >>> 16), 0x45d9f3b);
-    value ^= value >>> 16;
-    return (((value >>> 0) / 0xffffffff) * 2) - 1;
-};
-
-const calculateWiggleValue = (frequency, amount, seed, time) => {
-    const cyclesPerSecond = Math.abs(finiteNumber(frequency));
-    const amplitude = finiteNumber(amount);
-    if (cyclesPerSecond <= 0 || amplitude === 0) return 0;
-    const sample = finiteNumber(time) * cyclesPerSecond;
-    const index = Math.floor(sample);
-    const progress = sample - index;
-    const smoothProgress = progress * progress * (3 - (2 * progress));
-    const first = seededNoise(index, seed);
-    const second = seededNoise(index + 1, seed);
-    return (first + ((second - first) * smoothProgress)) * amplitude;
 };
 
 const isTimeWithin = (time, start, end) => {
@@ -366,100 +291,35 @@ const posterizeTime = (time, framerate) => {
  * @param {string} mode One of LOCAL_TIME_MODES.
  * @param {*} a First input.
  * @param {*} b Second input.
- * @returns {object} A non-legacy time scope.
+ * @returns {object} A time scope.
  */
 const createLocalTimeScope = (mode, a, b) => {
     const requested = String(mode || '').toLowerCase();
     const type = LOCAL_TIME_MODES.includes(requested) ? requested : LOCAL_TIME_MODES[0];
-    if (type === 'speed') return {type: 'scale', scale: finiteNumber(a, 1), pivot: finiteNumber(b), legacy: false};
-    if (type === 'posterize') return {type, framerate: finiteNumber(a), legacy: false};
-    if (type === 'freeze') return {type, time: finiteNumber(a), legacy: false};
+    if (type === 'speed') return {type: 'scale', scale: finiteNumber(a, 1), pivot: finiteNumber(b)};
+    if (type === 'posterize') return {type, framerate: finiteNumber(a)};
+    if (type === 'freeze') return {type, time: finiteNumber(a)};
     if (type === 'loop') {
-        return {type, duration: Math.abs(finiteNumber(a)), start: finiteNumber(b), legacy: false};
+        return {type, duration: Math.abs(finiteNumber(a)), start: finiteNumber(b)};
     }
-    if (type === 'reverse') return {type, duration: Math.abs(finiteNumber(a)), legacy: false};
-    if (type === 'remap') return {type, map: String(a === null || typeof a === 'undefined' ? '' : a), legacy: false};
-    return {type: 'offset', offset: finiteNumber(a), legacy: false};
+    if (type === 'reverse') return {type, duration: Math.abs(finiteNumber(a))};
+    if (type === 'remap') return {type, map: String(a === null || typeof a === 'undefined' ? '' : a)};
+    return {type: 'offset', offset: finiteNumber(a)};
 };
 
-const parseHexColor = value => {
-    const source = String(value || '').trim();
-    const short = /^#([0-9a-f]{3})$/i.exec(source);
-    if (short) return short[1].split('').map(component => parseInt(component + component, 16));
-    const full = /^#([0-9a-f]{6})$/i.exec(source);
-    if (full) {
-        return [
-            parseInt(full[1].slice(0, 2), 16),
-            parseInt(full[1].slice(2, 4), 16),
-            parseInt(full[1].slice(4, 6), 16)
-        ];
-    }
-    return [0, 0, 0];
-};
-
-const toHexColor = components => `#${components.map(component => (
-    Math.round(clamp(component, 0, 255))
-        .toString(16)
-        .padStart(2, '0')
-)).join('')}`;
-
-const interpolateColor = (from, to, progress) => {
-    const start = parseHexColor(from);
-    const end = parseHexColor(to);
-    const amount = clamp(finiteNumber(progress), 0, 1);
-    return toHexColor(start.map((component, index) => component + ((end[index] - component) * amount)));
-};
-
-const interpolateAngle = (from, to, progress) => {
-    const start = finiteNumber(from);
-    const end = finiteNumber(to);
-    const delta = positiveModulo(end - start + 180, 360) - 180;
-    return start + (delta * clamp(finiteNumber(progress), 0, 1));
-};
-
-const evaluateColorCurve = (curve, time) => {
-    const segment = getCurveSegment(parseCurvePoints(curve), time);
-    if (!segment) return '#000000';
-    return interpolateColor(segment.from.value, segment.to.value, segment.progress);
-};
-
-const evaluateAngleCurve = (curve, time) => {
-    const segment = getCurveSegment(parseCurvePoints(curve), time);
-    if (!segment) return 0;
-    return interpolateAngle(segment.from.value, segment.to.value, segment.progress);
-};
-
-const getAnimationProgress = ({start, end, easing, power = 2}, time) => calculateAnimationValue({
-    from: 0,
-    to: 1,
-    start,
-    end,
-    easing,
-    power
-}, time);
 
 export {
     LOCAL_TIME_MODES,
-    calculateAnimationValue,
     createLocalTimeScope,
-    calculateLoopValue,
-    calculatePingPongValue,
-    calculateWiggleValue,
-    evaluateAngleCurve,
     evaluateBezierPath,
-    evaluateColorCurve,
     evaluateNumberCurve,
-    evaluateStepCurve,
     evaluateTimeScopes,
     finiteNumber,
-    getAnimationProgress,
     getContextTimeScopes,
     getEvaluationThread,
     getEvaluationTime,
     getObjectTime,
     hasContextTimeScopes,
-    interpolateAngle,
-    interpolateColor,
     isTimeWithin,
     mapTimerToContextTime,
     posterizeTime,

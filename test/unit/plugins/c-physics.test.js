@@ -203,7 +203,7 @@ const project = () => buildProject({
             substack: [{
                 opcode: 'objects_draw',
                 fields: {SOURCE: 'costume'},
-                inputs: {PX: 0, PY: {opcode: 'objects_timelineTime'}, PZ: 480}
+                inputs: {PX: 0, PY: {opcode: 'sensing_timer'}, PZ: 480}
             }]
         }]
     }]

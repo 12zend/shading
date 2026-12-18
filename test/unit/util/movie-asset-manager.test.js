@@ -1042,7 +1042,6 @@ describe('MovieAssetManager rendering performance', () => {
         expect(manager.getKeyframeTime(1)).toBe(2);
         expect(manager.getKeyframeTime(1.5)).toBe(3.5);
         expect(manager.getKeyframeTime(99)).toBe(8);
-        expect(manager.getLeftKeyframeTime(3, 1.5)).toBe(3.5);
 
         const removeResult = manager.removeTimelineKeyframe(2);
 

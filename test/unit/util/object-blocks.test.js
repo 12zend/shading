@@ -7,7 +7,6 @@ import installObjectBlocks, {
     ANIMATION_EASING_TYPES,
     BLEND_MODES,
     COSTUME_GROUP_SOURCE,
-    MATTE_MODES,
     PRIMARY,
     SECONDARY,
     TERTIARY,
@@ -20,6 +19,7 @@ import {
     FRAME_GRAPH_NODE_TYPES,
     MovieFrameGraphRenderer
 } from '../../../scratch-vm/src/lib/movie-frame-graph';
+import {getObjectTime} from '../../../scratch-vm/src/lib/object-animation';
 import installObjectBlockDefinitions from '../../../src/lib/object-blocks-ui';
 import {
     deleteAsset,
@@ -634,14 +634,7 @@ describe('Objects blocks', () => {
 
         expect(info.blocks.map(blockInfo => blockInfo.opcode)).toEqual([
             'clear', 'drawSprite', 'draw', 'shape', 'arc', 'circularSegment', 'line', 'grouping', 'scene', 'bake',
-            'group', 'simulation', 'transform', 'localTime', 'motionBlur', 'echo', 'composite', 'matte',
-            'renderPass', 'drawPass', 'clearPass',
-            'repeat', 'timeOffset',
-            'timeRange', 'timeScale', 'timeLoop', 'timeFreeze', 'timeReverse', 'timeRemap',
-            'timelineTime', 'keyframeTime', 'leftKeyframeTime',
-            'animate', 'loopValue', 'pingPongValue', 'wiggle',
-            'timeWithin', 'posterizeTime', 'interpolateColor', 'interpolateAngle', 'interpolateVector',
-            'pass', 'numberCurve', 'colorCurve', 'angleCurve', 'stepCurve', 'instanceId', 'instanceSeed'
+            'transform', 'localTime', 'motionBlur', 'echo', 'composite', 'keyframeTime', 'timeWithin', 'pass'
         ]);
         expect(Object.keys(info.blocks.find(block => block.opcode === 'draw').arguments)).toEqual([
             'SOURCE', 'ASSET', 'TEXT', 'ITALIC', 'COLOR', 'VIDEO_MODE', 'FRAME', 'SPEED', 'VOLUME',
@@ -674,8 +667,9 @@ describe('Objects blocks', () => {
         expect(info.blocks.find(block => block.opcode === 'shape').arguments.RATIO.defaultValue).toBe(0.5);
         expect(info.blocks.find(block => block.opcode === 'shape').text).toContain('ratio: [RATIO]');
         expect(info.menus.blendMode.items).toEqual(BLEND_MODES);
-        expect(info.menus.easing.items).toEqual(ANIMATION_EASING_TYPES);
-        expect(info.menus.matteMode.items).toEqual(MATTE_MODES);
+        expect(Object.keys(info.menus)).toEqual([
+            'blendMode', 'shapeType', 'localTimeMode', 'echoMode', 'pathComponent'
+        ]);
         expect(info.menus.pathComponent.items).toEqual(['x', 'y']);
         expect(info.blocks.find(block => block.opcode === 'shape').text).toContain('time: [T1] ~ [T2] color: [COLOR] opacity: [OPACITY] %');
         expect(info.blocks.find(block => block.opcode === 'shape').text).not.toContain('\n');
@@ -714,40 +708,20 @@ describe('Objects blocks', () => {
         expect(configuration.position).toEqual({x: 20, y: 10, z: 0});
     });
 
-    test('evaluates animation reporters from the deterministic timeline time', () => {
+    test('evaluates time reporters from the deterministic timeline time', () => {
         const runtime = {movieAssetManager: {
             getKeyframeTime: id => Number(id) * 2,
-            getLeftKeyframeTime: (first, second) => Math.min(Number(first), Number(second)) * 2,
             timeline: {currentTime: 1}
         }};
         const ObjectBlocks = createObjectBlocksClass({runtime});
         const blocks = new ObjectBlocks();
         const util = makeUtil();
 
-        expect(blocks.timelineTime({}, util)).toBe(1);
         expect(blocks.keyframeTime({ID: 1.5}, util)).toBe(3);
-        expect(blocks.leftKeyframeTime({FIRST: 3, SECOND: 1.5}, util)).toBe(3);
-        expect(blocks.animate({A: 0, B: 100, T1: 0, T2: 2, EASING: 'Linear'}, util)).toBe(50);
-        expect(blocks.loopValue({A: 0, B: 100, DURATION: 2}, util)).toBe(50);
-        expect(blocks.pingPongValue({A: 0, B: 100, DURATION: 2}, util)).toBe(100);
         expect(blocks.timeWithin({T1: 0.5, T2: 1.5}, util)).toBe(true);
-        expect(blocks.posterizeTime({FPS: 4}, util)).toBe(1);
-        expect(blocks.interpolateColor({
-            A: '#000000', B: '#ffffff', T1: 0, T2: 2, EASING: 'Linear'
-        }, util)).toBe('#808080');
-        expect(blocks.interpolateAngle({
-            A: 350, B: 10, T1: 0, T2: 2, EASING: 'Linear'
-        }, util)).toBe(360);
-        expect(blocks.interpolateVector({
-            COMPONENT: 'y', X1: 0, Y1: 20, Z1: 0, X2: 100, Y2: 40, Z2: 100,
-            T1: 0, T2: 2, EASING: 'Linear'
-        }, util)).toBe(30);
         expect(blocks.pass({
             POINTS: '0 0 100 0 100 100', COMPONENT: 'x', TIME: 0.5
         }, util)).toBe(50);
-        expect(blocks.wiggle({FREQUENCY: 2, AMOUNT: 20, SEED: 1}, util)).toBe(
-            blocks.wiggle({FREQUENCY: 2, AMOUNT: 20, SEED: 1}, util)
-        );
     });
 
     test('applies transform C-block context to every child draw without yielding', () => {
@@ -874,54 +848,7 @@ describe('Objects blocks', () => {
         }));
     });
 
-    test('repeat creates rotated, time-shifted component instances in the same VM tick', () => {
-        const blocksContainer = {
-            getBranch: jest.fn((blockId, branch) => (
-                blockId === 'repeat' && branch === 1 ? 'repeat-branch' : null
-            ))
-        };
-        const target = {id: 'sprite', blocks: blocksContainer};
-        const manager = {drawObject: jest.fn(), runWithoutWaiting: jest.fn()};
-        let objectBlocks;
-        const runtime = {
-            movieAssetManager: manager,
-            sequencer: {
-                activeThread: null,
-                stepThread: jest.fn(thread => {
-                    objectBlocks.draw({
-                        ASSET: 'costume:Dot', SOURCE: 'costume', PX: 10, PY: 0, PZ: 0,
-                        RX: 0, RY: 0, RZ: 0, SX: 1, SY: 1, SZ: 1,
-                        SIZE: 100, WIDTH: 100, HEIGHT: 100, T1: 0, T2: 1
-                    }, {target, thread});
-                })
-            }
-        };
-        const ObjectBlocks = createObjectBlocksClass({runtime});
-        objectBlocks = new ObjectBlocks();
-        const util = {
-            target,
-            thread: {
-                blockContainer: blocksContainer,
-                peekStack: jest.fn(() => 'repeat'),
-                target
-            }
-        };
-
-        expect(objectBlocks.repeat({COUNT: 3, ANGLE: 90, TIME: 0.5}, util)).toBeUndefined();
-        const configurations = manager.drawObject.mock.calls.map(call => call[1]);
-        expect(configurations).toHaveLength(3);
-        expect(configurations[0]).toEqual(expect.objectContaining({
-            position: {x: 10, y: 0, z: 0},
-            time: {start: 0, end: 1}
-        }));
-        expect(configurations[1].position.x).toBeCloseTo(0);
-        expect(configurations[1].position.y).toBeCloseTo(10);
-        expect(configurations[1].time).toEqual({start: 0.5, end: 1.5});
-        expect(configurations[2].time).toEqual({start: 1, end: 2});
-        expect(new Set(configurations.map(configuration => configuration.playbackId)).size).toBe(3);
-    });
-
-    test('evaluates a time-scale branch at local time without yielding', () => {
+    test('evaluates a speed local-time branch at local time without yielding', () => {
         const blocksContainer = {
             getBranch: jest.fn((blockId, branch) => (
                 blockId === 'scale' && branch === 1 ? 'scale-branch' : null
@@ -939,7 +866,7 @@ describe('Objects blocks', () => {
             sequencer: {
                 activeThread: null,
                 stepThread: jest.fn(thread => {
-                    expect(objectBlocks.timelineTime({}, {target, thread})).toBe(2);
+                    expect(getObjectTime(runtime, {target, thread})).toBe(2);
                     objectBlocks.draw({
                         ASSET: 'costume:Logo', SOURCE: 'costume', PX: 0, PY: 0, PZ: 0,
                         RX: 0, RY: 0, RZ: 0, SX: 1, SY: 1, SZ: 1,
@@ -959,7 +886,7 @@ describe('Objects blocks', () => {
             }
         };
 
-        expect(objectBlocks.timeScale({SCALE: 0.5}, util)).toBeUndefined();
+        expect(objectBlocks.localTime({MODE: 'speed', A: 0.5, B: 0}, util)).toBeUndefined();
         expect(manager.drawObject).toHaveBeenCalledWith(target, expect.objectContaining({
             evaluationTime: 2,
             time: {start: 1, end: 3}
@@ -1151,67 +1078,6 @@ describe('Objects blocks', () => {
         expect(manager.runWithoutWaiting).not.toHaveBeenCalled();
     });
 
-    test('matte evaluates source then mask and composites only after both asynchronous branches finish', async () => {
-        let resolveSource;
-        let resolveMask;
-        const sourceDraw = new Promise(resolve => {
-            resolveSource = resolve;
-        });
-        const maskDraw = new Promise(resolve => {
-            resolveMask = resolve;
-        });
-        const events = [];
-        const blocksContainer = {
-            getBranch: jest.fn((blockId, branch) => (
-                blockId === 'matte' ? `matte-branch-${branch}` : null
-            ))
-        };
-        const target = {id: 'sprite', blocks: blocksContainer};
-        const manager = {runWithoutWaiting: jest.fn()};
-        const penFX = {
-            beginMatte: jest.fn(() => events.push('begin source')),
-            beginMatteMask: jest.fn(() => events.push('begin mask')),
-            endMatte: jest.fn(() => events.push('end matte'))
-        };
-        const runtime = {
-            movieAssetManager: manager,
-            penFX,
-            sequencer: {
-                activeThread: null,
-                stepThread: jest.fn(thread => {
-                    events.push(thread.topBlock);
-                    thread.objectPendingDraws = [
-                        thread.topBlock === 'matte-branch-1' ? sourceDraw : maskDraw
-                    ];
-                })
-            }
-        };
-        const ObjectBlocks = createObjectBlocksClass({runtime});
-        const objectBlocks = new ObjectBlocks();
-        const util = {
-            target,
-            thread: {
-                blockContainer: blocksContainer,
-                peekStack: jest.fn(() => 'matte'),
-                target
-            }
-        };
-
-        expect(objectBlocks.matte({MODE: 'luma inverted'}, util)).toBeUndefined();
-        expect(events).toEqual(['begin source', 'matte-branch-1']);
-        const completion = manager.runWithoutWaiting.mock.calls[0][0];
-        resolveSource();
-        await Promise.resolve();
-        await Promise.resolve();
-        expect(events).toEqual(['begin source', 'matte-branch-1', 'begin mask', 'matte-branch-2']);
-        resolveMask();
-        await completion;
-        expect(events).toEqual([
-            'begin source', 'matte-branch-1', 'begin mask', 'matte-branch-2', 'end matte'
-        ]);
-        expect(penFX.endMatte).toHaveBeenCalledWith({mode: 'luma inverted'});
-    });
-
     test('every new Objects command primitive returns undefined', () => {
         const runtime = {sequencer: {stepThread: jest.fn()}};
         const ObjectBlocks = createObjectBlocksClass({runtime});
@@ -1220,23 +1086,9 @@ describe('Objects blocks', () => {
         util.thread.blockContainer = {getBranch: jest.fn(() => null)};
         util.thread.target = util.target;
 
-        expect(blocks.group({}, util)).toBeUndefined();
-        expect(blocks.simulation({}, util)).toBeUndefined();
         expect(blocks.transform({}, util)).toBeUndefined();
         expect(blocks.bake({}, util)).toBeUndefined();
         expect(blocks.composite({}, util)).toBeUndefined();
-        expect(blocks.matte({}, util)).toBeUndefined();
-        expect(blocks.renderPass({}, util)).toBeUndefined();
-        expect(blocks.drawPass({}, util)).toBeUndefined();
-        expect(blocks.clearPass({}, util)).toBeUndefined();
-        expect(blocks.repeat({COUNT: 2}, util)).toBeUndefined();
-        expect(blocks.timeOffset({}, util)).toBeUndefined();
-        expect(blocks.timeRange({START: 0, END: 2}, util)).toBeUndefined();
-        expect(blocks.timeScale({}, util)).toBeUndefined();
-        expect(blocks.timeLoop({}, util)).toBeUndefined();
-        expect(blocks.timeFreeze({}, util)).toBeUndefined();
-        expect(blocks.timeReverse({}, util)).toBeUndefined();
-        expect(blocks.timeRemap({}, util)).toBeUndefined();
     });
 
     test.each([
@@ -1645,8 +1497,8 @@ describe('Objects blocks', () => {
         const target = new RenderedTarget(sprite, runtime);
         runtime.targets = [target];
         target.blocks.createBlock({
-            id: 'animate',
-            opcode: 'objects_animate',
+            id: 'timeWithin',
+            opcode: 'objects_timeWithin',
             inputs: {},
             fields: {},
             next: null,
@@ -1656,14 +1508,14 @@ describe('Objects blocks', () => {
         });
         const emitCompileError = jest.spyOn(runtime, 'emitCompileError');
 
-        const thread = runtime._pushThread('animate', target, {stackClick: true});
+        const thread = runtime._pushThread('timeWithin', target, {stackClick: true});
 
         expect(thread.isCompiled).toBe(false);
         expect(emitCompileError).not.toHaveBeenCalled();
         expect(runtime.compilerOptions.enabled).toBe(true);
 
         // Flyout templates use the opcode itself as the click ID and are not stored in target.blocks.
-        const flyoutThread = runtime._pushThread('objects_animate', target, {stackClick: true});
+        const flyoutThread = runtime._pushThread('objects_timeWithin', target, {stackClick: true});
         expect(flyoutThread.isCompiled).toBe(false);
         expect(emitCompileError).not.toHaveBeenCalled();
         expect(runtime.compilerOptions.enabled).toBe(true);

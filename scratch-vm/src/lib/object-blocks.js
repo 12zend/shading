@@ -9,38 +9,22 @@ import {
 } from './movie-frame-graph';
 import {
     LOCAL_TIME_MODES,
-    calculateAnimationValue,
     createLocalTimeScope,
-    calculateLoopValue,
-    calculatePingPongValue,
-    calculateWiggleValue,
-    evaluateAngleCurve,
     evaluateBezierPath,
-    evaluateColorCurve,
-    evaluateNumberCurve,
-    evaluateStepCurve,
     finiteNumber,
-    getAnimationProgress,
     getObjectTime,
     hasContextTimeScopes,
-    interpolateAngle,
-    interpolateColor,
     isTimeWithin,
-    mapTimerToContextTime,
-    posterizeTime
+    mapTimerToContextTime
 } from './object-animation';
 import {localize, resolveLocale} from './movie-block-l10n';
 import {
     BLEND_MODES,
     ECHO_MODES,
-    MATTE_MODES,
     SHAPE_TYPES,
-    TIME_LOOP_MODES,
-    VECTOR_COMPONENTS,
     getObjectBlockDefinitions,
     getObjectBlockMenus
 } from './object-block-definitions';
-import {isTimeInRange} from './time-range';
 
 const EXTENSION_ID = 'objects';
 const PRIMARY = '#4968D4';
@@ -51,27 +35,10 @@ const COSTUME_GROUP_SOURCE = 'costume-group';
 const SOUND_SOURCE = 'sound';
 const DRAW_SOURCES = ['costume', COSTUME_GROUP_SOURCE, 'video', 'text', 'model', SOUND_SOURCE];
 const MAX_TIME_SAMPLES = 64;
-const MAX_REPEAT_COUNT = 512;
 const OBJECT_REPORTER_OPCODES = new Set([
-    'objects_timelineTime',
     'objects_keyframeTime',
-    'objects_leftKeyframeTime',
-    'objects_animate',
-    'objects_loopValue',
-    'objects_pingPongValue',
-    'objects_wiggle',
     'objects_timeWithin',
-    'objects_posterizeTime',
-    'objects_interpolateColor',
-    'objects_interpolateAngle',
-    'objects_interpolateVector',
-    'objects_pass',
-    'objects_numberCurve',
-    'objects_colorCurve',
-    'objects_angleCurve',
-    'objects_stepCurve',
-    'objects_instanceId',
-    'objects_instanceSeed'
+    'objects_pass'
 ]);
 const REPORTER_STACK_CLICK_GUARD = '__movieObjectReporterStackClickGuard';
 const PROCEDURE_PARAMETER_CONTEXT = '__movieObjectProcedureParameterContext';
@@ -110,29 +77,8 @@ const normalizeBlendMode = value => {
     return BLEND_MODES.includes(mode) ? mode : BLEND_MODES[0];
 };
 
-const normalizeVectorComponent = value => {
-    const component = String(value || '').toLowerCase();
-    return VECTOR_COMPONENTS.includes(component) ? component : VECTOR_COMPONENTS[0];
-};
-
-const normalizePassName = value => String(value || '').trim() || 'pass';
-
 // Percent to 0-1.
 const normalizeOpacity = value => Math.max(0, Math.min(1, finiteNumber(value, 100) / 100));
-
-const getThreadTimeOffset = util => finiteNumber(util && util.thread && util.thread.objectTimeOffset);
-
-const applyTimeOffset = (time, util) => {
-    if (!time) return time;
-    const offset = getThreadTimeOffset(util);
-    const offsetBoundary = value => (
-        Number.isFinite(Number(value)) ? finiteNumber(value) + offset : value
-    );
-    return {
-        start: offsetBoundary(time.start),
-        end: offsetBoundary(time.end)
-    };
-};
 
 const applyThreadComposition = (configuration, util, runtime) => {
     const thread = util && util.thread;
@@ -148,18 +94,12 @@ const applyThreadComposition = (configuration, util, runtime) => {
         if (thread.objectSuppressSound) sampled.suppressAudio = true;
         return sampled;
     }
-    if (!transformed.time) return transformed;
-    if (thread && Array.isArray(thread.objectTimeScopes) && thread.objectTimeScopes.length) {
-        return {...transformed, evaluationTime: getObjectTime(runtime, util, transformed)};
-    }
-    return {...transformed, time: applyTimeOffset(transformed.time, util)};
+    return transformed;
 };
 
 const getObjectPlaybackId = util => {
     const thread = util && util.thread;
-    const blockId = thread && typeof thread.peekStack === 'function' ? thread.peekStack() : '';
-    const instancePath = thread && thread.objectInstancePath;
-    return instancePath ? `${blockId}:${instancePath}` : blockId;
+    return thread && typeof thread.peekStack === 'function' ? thread.peekStack() : '';
 };
 
 const hashString = value => {
@@ -176,8 +116,7 @@ const getObjectInstanceId = util => {
     const thread = util && util.thread;
     const targetId = util && util.target ? util.target.id : '';
     const blockId = thread && typeof thread.peekStack === 'function' ? thread.peekStack() : '';
-    const path = thread && thread.objectInstancePath;
-    return [targetId, path || blockId || 'instance'].filter(Boolean).join(':');
+    return [targetId, blockId || 'instance'].filter(Boolean).join(':');
 };
 
 const removeProcedureParameterContext = (thread, context) => {
@@ -346,12 +285,9 @@ const getGroupingContext = util => {
         parentThread.peekStack() : null;
     return {
         blocks,
-        objectInstancePath: parentThread && parentThread.objectInstancePath,
         objectFrameGraphParent: parentThread && parentThread.objectFrameGraphParent,
         objectSceneCapture: parentThread && parentThread.objectSceneCapture,
-        objectSimulationName: parentThread && parentThread.objectSimulationName,
         objectSuppressSound: parentThread && parentThread.objectSuppressSound,
-        objectTimeOffset: parentThread && parentThread.objectTimeOffset,
         objectTimeScopes: parentThread && parentThread.objectTimeScopes,
         objectTransformStack: parentThread && parentThread.objectTransformStack,
         parentBlockId,
@@ -380,12 +316,9 @@ const runGroupingBranch = (runtime, context, branchNumber) => {
         installProcedureParameterFallback(branchThread, context.procedureParams);
     }
     if (context.groupingState) pushGroupingState(branchThread, context.groupingState);
-    if (context.objectInstancePath) branchThread.objectInstancePath = context.objectInstancePath;
     if (context.objectFrameGraphParent) branchThread.objectFrameGraphParent = context.objectFrameGraphParent;
     if (context.objectSceneCapture) branchThread.objectSceneCapture = context.objectSceneCapture;
-    if (context.objectSimulationName) branchThread.objectSimulationName = context.objectSimulationName;
     if (context.objectSuppressSound) branchThread.objectSuppressSound = true;
-    if (context.objectTimeOffset) branchThread.objectTimeOffset = context.objectTimeOffset;
     if (Array.isArray(context.objectTimeScopes)) branchThread.objectTimeScopes = context.objectTimeScopes.slice();
     if (Array.isArray(context.objectTransformStack)) {
         branchThread.objectTransformStack = context.objectTransformStack.slice();
@@ -780,23 +713,6 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
         });
     }
 
-    group (args, util) {
-        const context = getGroupingContext(util);
-        const node = this.createFrameGraphNode(FRAME_GRAPH_NODE_TYPES.GROUP, {}, context);
-        if (node) context.objectFrameGraphParent = node;
-        runBranchOfBlock(this.runtime, context, util);
-    }
-
-    simulation (args, util) {
-        const context = getGroupingContext(util);
-        context.objectSimulationName = String(args.NAME || '').trim() || 'simulation';
-        const node = this.createFrameGraphNode(FRAME_GRAPH_NODE_TYPES.GROUP, {
-            simulation: context.objectSimulationName
-        }, context);
-        if (node) context.objectFrameGraphParent = node;
-        runBranchOfBlock(this.runtime, context, util);
-    }
-
     transform (args, util) {
         runBranchWithTransform(this.runtime, util, {
             anchor: {x: args.AX, y: args.AY, z: args.AZ},
@@ -885,152 +801,6 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
         this.queueGroupingWork(runGrouping, util);
     }
 
-    matte (args, util) {
-        const context = getGroupingContext(util);
-        const generation = this.groupingGeneration;
-        const requestedMode = String(args.MODE || '').toLowerCase();
-        const mode = MATTE_MODES.includes(requestedMode) ? requestedMode : MATTE_MODES[0];
-        const node = this.createFrameGraphNode(FRAME_GRAPH_NODE_TYPES.COMPOSITE, {
-            mode,
-            operation: 'matte'
-        }, context);
-        if (node) {
-            const source = this.createFrameGraphNode(FRAME_GRAPH_NODE_TYPES.GROUP, {role: 'source'}, {
-                objectFrameGraphParent: node
-            });
-            const mask = this.createFrameGraphNode(FRAME_GRAPH_NODE_TYPES.GROUP, {role: 'mask'}, {
-                objectFrameGraphParent: node
-            });
-            context.objectFrameGraphParent = source;
-            runGroupingBranch(this.runtime, context, 1);
-            context.objectFrameGraphParent = mask;
-            runGroupingBranch(this.runtime, context, 2);
-            return;
-        }
-        const runMatte = () => {
-            if (generation !== this.groupingGeneration) return null;
-            const penFX = this.runtime.penFX;
-            if (!penFX || typeof penFX.beginMatte !== 'function' ||
-                typeof penFX.beginMatteMask !== 'function' || typeof penFX.endMatte !== 'function') {
-                runBranchOfBlock(this.runtime, context, util);
-                return null;
-            }
-            if (penFX.beginMatte() === false) return null;
-            const sourceThread = runGroupingBranch(this.runtime, context, 1);
-            const sourceDraws = getPendingDraws(sourceThread);
-            const runMask = () => {
-                if (generation !== this.groupingGeneration) return null;
-                if (penFX.beginMatteMask() === false) {
-                    penFX.endMatte({mode});
-                    return null;
-                }
-                const maskThread = runGroupingBranch(this.runtime, context, 2);
-                const maskDraws = getPendingDraws(maskThread);
-                const finishMatte = () => {
-                    if (generation === this.groupingGeneration) penFX.endMatte({mode});
-                };
-                if (maskDraws.length) return Promise.all(maskDraws).finally(finishMatte);
-                finishMatte();
-                return null;
-            };
-            return sourceDraws.length ? Promise.all(sourceDraws).then(runMask, runMask) : runMask();
-        };
-        this.queueGroupingWork(runMatte, util);
-    }
-
-    renderPass (args, util) {
-        const context = getGroupingContext(util);
-        const generation = this.groupingGeneration;
-        const passName = normalizePassName(args.NAME);
-        const node = this.createFrameGraphNode(FRAME_GRAPH_NODE_TYPES.COMPOSITE, {
-            operation: 'render-pass',
-            passName
-        }, context);
-        if (node) {
-            context.objectFrameGraphParent = node;
-            runGroupingBranch(this.runtime, context, 1);
-            return;
-        }
-        const runPass = () => {
-            if (generation !== this.groupingGeneration) return null;
-            const penFX = this.runtime.penFX;
-            if (!penFX || typeof penFX.beginGroup !== 'function' || typeof penFX.endGroup !== 'function') {
-                runBranchOfBlock(this.runtime, context, util);
-                return null;
-            }
-            penFX.beginGroup();
-            const branchThread = runGroupingBranch(this.runtime, context, 1);
-            const pendingDraws = getPendingDraws(branchThread);
-            const finish = () => {
-                if (generation === this.groupingGeneration) {
-                    penFX.endGroup({composite: false, passName});
-                }
-            };
-            if (pendingDraws.length) return Promise.all(pendingDraws).finally(finish);
-            finish();
-            return null;
-        };
-        this.queueGroupingWork(runPass, util);
-    }
-
-    drawPass (args) {
-        const passName = normalizePassName(args.NAME);
-        const options = {blendMode: normalizeBlendMode(args.BLEND), opacity: normalizeOpacity(args.OPACITY)};
-        const manager = this.runtime.movieAssetManager;
-        if (manager && typeof manager.enqueueFrameGraphDrawPass === 'function' &&
-            manager.enqueueFrameGraphDrawPass(passName, options)) return;
-        const penFX = this.runtime.penFX;
-        if (penFX && typeof penFX.drawRenderPass === 'function') penFX.drawRenderPass(passName, options);
-    }
-
-    clearPass (args) {
-        const passName = normalizePassName(args.NAME);
-        const manager = this.runtime.movieAssetManager;
-        if (manager && typeof manager.enqueueFrameGraphClearPass === 'function' &&
-            manager.enqueueFrameGraphClearPass(passName)) return;
-        const penFX = this.runtime.penFX;
-        if (penFX && typeof penFX.clearRenderPass === 'function') penFX.clearRenderPass(passName);
-    }
-
-    repeat (args, util) {
-        const count = Math.min(MAX_REPEAT_COUNT, Math.max(0, Math.floor(Math.abs(finiteNumber(args.COUNT)))));
-        const angleOffset = finiteNumber(args.ANGLE);
-        const timeOffset = finiteNumber(args.TIME);
-        const baseContext = getGroupingContext(util);
-        const inheritedTransforms = Array.isArray(baseContext.objectTransformStack) ?
-            baseContext.objectTransformStack : [];
-        const inheritedTimeOffset = finiteNumber(baseContext.objectTimeOffset);
-        const inheritedPath = String(baseContext.objectInstancePath || '');
-        for (let index = 0; index < count; index++) {
-            const transform = {
-                anchor: {x: 0, y: 0, z: 0},
-                position: {x: 0, y: 0, z: 0},
-                rotation: {x: 0, y: 0, z: angleOffset * index},
-                scale: {x: 1, y: 1, z: 1}
-            };
-            const context = {
-                ...baseContext,
-                objectInstancePath: inheritedPath ? `${inheritedPath}.${index}` : String(index),
-                objectTimeOffset: inheritedTimeOffset + (timeOffset * index),
-                objectTransformStack: inheritedTransforms.concat([transform])
-            };
-            const node = this.createFrameGraphNode(FRAME_GRAPH_NODE_TYPES.TRANSFORM, {transform}, context);
-            if (node) context.objectFrameGraphParent = node;
-            runBranchOfBlock(this.runtime, context, util);
-        }
-    }
-
-    timeOffset (args, util) {
-        const context = getGroupingContext(util);
-        context.objectTimeOffset = finiteNumber(context.objectTimeOffset) + finiteNumber(args.TIME);
-        runBranchOfBlock(this.runtime, context, util);
-    }
-
-    // The hidden compatibility time blocks: their scopes are `legacy`, so easing and PenFX ignore them as before.
-    runTimeScope (scope, util) {
-        this.runWithTimeScope({...scope, legacy: true}, util);
-    }
-
     runWithTimeScope (scope, util) {
         const context = getGroupingContext(util);
         const inherited = Array.isArray(context.objectTimeScopes) ? context.objectTimeScopes : [];
@@ -1038,8 +808,8 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
         runBranchOfBlock(this.runtime, context, util);
     }
 
-    // Evaluate the substack at the local time t' of MODE (see createLocalTimeScope). Unlike the hidden time blocks,
-    // the scope applies to every time reader in the substack: easing, PenFX, Objects, video and simulation reads.
+    // Evaluate the substack at the local time t' of MODE (see createLocalTimeScope). The scope applies to every time
+    // reader in the substack: easing, PenFX, Objects, video and simulation reads.
     localTime (args, util) {
         this.runWithTimeScope(createLocalTimeScope(args.MODE, args.A, args.B), util);
     }
@@ -1060,7 +830,7 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
         const sampleContext = sample => ({
             ...context,
             objectTimeScopes: sample.delta || samples.length > 1 ?
-                inherited.concat([{type: 'offset', offset: -sample.delta, legacy: false}]) : inherited,
+                inherited.concat([{type: 'offset', offset: -sample.delta}]) : inherited,
             // Sounds (and video audio) belong to the reference sample, so they play once.
             objectSuppressSound: Boolean(context.objectSuppressSound || !sample.reference)
         });
@@ -1143,142 +913,17 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
         this.runTimeSampling(samples.slice(1).concat([samples[0]]), util);
     }
 
-    timeRange (args, util) {
-        const start = finiteNumber(args.START);
-        const end = finiteNumber(args.END);
-        const minimum = Math.min(start, end);
-        const maximum = Math.max(start, end);
-        if (!isTimeInRange(getObjectTime(this.runtime, util), minimum, maximum)) return;
-        this.runTimeScope({type: 'range', start: minimum, end: maximum}, util);
-    }
-
-    timeScale (args, util) {
-        this.runTimeScope({type: 'scale', scale: finiteNumber(args.SCALE, 1)}, util);
-    }
-
-    timeLoop (args, util) {
-        const mode = String(args.MODE || '').toLowerCase() === 'ping-pong' ? 'pingpong' : 'loop';
-        this.runTimeScope({type: mode, duration: Math.abs(finiteNumber(args.DURATION))}, util);
-    }
-
-    timeFreeze (args, util) {
-        this.runTimeScope({type: 'freeze', time: finiteNumber(args.TIME)}, util);
-    }
-
-    timeReverse (args, util) {
-        this.runTimeScope({type: 'reverse', duration: Math.abs(finiteNumber(args.DURATION))}, util);
-    }
-
-    timeRemap (args, util) {
-        this.runTimeScope({type: 'remap', map: args.MAP}, util);
-    }
-
-    timelineTime (args, util) {
-        return getObjectTime(this.runtime, util);
-    }
-
     keyframeTime (args) {
         const manager = this.runtime && this.runtime.movieAssetManager;
         return manager && typeof manager.getKeyframeTime === 'function' ? manager.getKeyframeTime(args.ID) : 0;
-    }
-
-    leftKeyframeTime (args) {
-        const manager = this.runtime && this.runtime.movieAssetManager;
-        return manager && typeof manager.getLeftKeyframeTime === 'function' ?
-            manager.getLeftKeyframeTime(args.FIRST, args.SECOND) : 0;
-    }
-
-    animate (args, util) {
-        return calculateAnimationValue({
-            from: args.A,
-            to: args.B,
-            start: args.T1,
-            end: args.T2,
-            easing: args.EASING
-        }, getObjectTime(this.runtime, util));
-    }
-
-    loopValue (args, util) {
-        return calculateLoopValue(args.A, args.B, args.DURATION, getObjectTime(this.runtime, util));
-    }
-
-    pingPongValue (args, util) {
-        return calculatePingPongValue(args.A, args.B, args.DURATION, getObjectTime(this.runtime, util));
-    }
-
-    wiggle (args, util) {
-        return calculateWiggleValue(
-            args.FREQUENCY,
-            args.AMOUNT,
-            args.SEED,
-            getObjectTime(this.runtime, util)
-        );
     }
 
     timeWithin (args, util) {
         return isTimeWithin(getObjectTime(this.runtime, util), args.T1, args.T2);
     }
 
-    posterizeTime (args, util) {
-        return posterizeTime(getObjectTime(this.runtime, util), args.FPS);
-    }
-
-    interpolateColor (args, util) {
-        const progress = getAnimationProgress({
-            start: args.T1,
-            end: args.T2,
-            easing: args.EASING
-        }, getObjectTime(this.runtime, util));
-        return interpolateColor(args.A, args.B, progress);
-    }
-
-    interpolateAngle (args, util) {
-        const progress = getAnimationProgress({
-            start: args.T1,
-            end: args.T2,
-            easing: args.EASING
-        }, getObjectTime(this.runtime, util));
-        return interpolateAngle(args.A, args.B, progress);
-    }
-
-    interpolateVector (args, util) {
-        const component = normalizeVectorComponent(args.COMPONENT);
-        const suffix = component.toUpperCase();
-        return calculateAnimationValue({
-            from: args[`${suffix}1`],
-            to: args[`${suffix}2`],
-            start: args.T1,
-            end: args.T2,
-            easing: args.EASING
-        }, getObjectTime(this.runtime, util));
-    }
-
     pass (args) {
         return evaluateBezierPath(args.POINTS, args.COMPONENT, args.TIME);
-    }
-
-    numberCurve (args, util) {
-        return evaluateNumberCurve(args.CURVE, getObjectTime(this.runtime, util));
-    }
-
-    colorCurve (args, util) {
-        return evaluateColorCurve(args.CURVE, getObjectTime(this.runtime, util));
-    }
-
-    angleCurve (args, util) {
-        return evaluateAngleCurve(args.CURVE, getObjectTime(this.runtime, util));
-    }
-
-    stepCurve (args, util) {
-        return evaluateStepCurve(args.CURVE, getObjectTime(this.runtime, util));
-    }
-
-    instanceId (args, util) {
-        return getObjectInstanceId(util);
-    }
-
-    instanceSeed (args, util) {
-        return (hashString(getObjectInstanceId(util)) ^ Math.trunc(finiteNumber(args.SEED))) >>> 0;
     }
 
     grouping (args, util) {
@@ -1373,10 +1018,8 @@ export {
     SOUND_SOURCE,
     ECHO_MODES,
     LOCAL_TIME_MODES,
-    MATTE_MODES,
     MAX_TIME_SAMPLES,
     SHAPE_TYPES,
-    TIME_LOOP_MODES,
     applyObjectTransforms,
     encodeDrawAsset,
     decodeDrawAsset,

@@ -1,5 +1,5 @@
 import {getTimeRangeProgress, isTimeInRange} from '../../../scratch-vm/src/lib/time-range';
-import {calculateAnimationValue, isTimeWithin} from '../../../scratch-vm/src/lib/object-animation';
+import {isTimeWithin} from '../../../scratch-vm/src/lib/object-animation';
 import {calculateEasingValue} from '../../../scratch-vm/src/lib/movie-easing';
 import {isWithinTimeWindow} from '../../../scratch-vm/src/lib/movie-asset-manager-utils';
 
@@ -62,13 +62,13 @@ describe('Shared time range', () => {
         expect(isTimeWithin(1.5, 2, 1)).toBe(true);
     });
 
-    test('animation and easing move exactly while time within is true', () => {
+    test('the time range progress and easing move exactly while time within is true', () => {
         forEachFrame(time => {
             OFFSETS.forEach(offset => {
                 RANGES.forEach(([start, end]) => {
                     const local = time - offset;
                     const within = isTimeWithin(local, start, end);
-                    const animated = calculateAnimationValue({from: 0, to: 1, start, end, easing: 'Linear'}, local);
+                    const animated = getTimeRangeProgress(local, start, end);
                     const eased = calculateEasingValue({
                         type: 'PowerIn',
                         v0: 0,

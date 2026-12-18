@@ -152,10 +152,6 @@ const MovieAssetManagerTimelineMethods = {
         return keyframes[leftIndex] + ((keyframes[rightIndex] - keyframes[leftIndex]) * progress);
     },
 
-    getLeftKeyframeTime (firstId, secondId) {
-        return Math.min(this.getKeyframeTime(firstId), this.getKeyframeTime(secondId));
-    },
-
     addTimelineKeyframe (seconds = this.timeline.currentTime) {
         const time = clamp(toNumber(seconds), 0, this.timeline.duration);
         const keyframes = normalizeTimelineKeyframes(

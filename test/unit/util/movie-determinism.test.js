@@ -22,7 +22,7 @@ const statelessProject = () => buildProject({
             },
             PY: {
                 opcode: 'operator_multiply',
-                inputs: {NUM1: {opcode: 'objects_timelineTime'}, NUM2: 10}
+                inputs: {NUM1: {opcode: 'sensing_timer'}, NUM2: 10}
             }
         })]
     }]
@@ -120,7 +120,7 @@ const frameIndexProject = () => buildProject({
     }, {
         hat: 'event_renderframe',
         body: [draw({
-            PX: {opcode: 'operator_multiply', inputs: {NUM1: {opcode: 'objects_timelineTime'}, NUM2: 30}},
+            PX: {opcode: 'operator_multiply', inputs: {NUM1: {opcode: 'sensing_timer'}, NUM2: 30}},
             PY: {
                 opcode: 'operator_multiply',
                 inputs: {

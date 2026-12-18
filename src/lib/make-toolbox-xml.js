@@ -568,9 +568,6 @@ const objects = function (costumeName, locale, pluginBlocksXML) {
             ${text('POINTS', '')}
             <field name="COMPONENT">x</field>${number('TIME', 0)}
         </block>
-        <!-- objects_timelineTime, objects_leftKeyframeTime, objects_posterizeTime,
-             objects_interpolateColor, looks_clearlight, looks_addpointlight, looks_addlight are
-             hidden from the toolbox but remain loadable for project compatibility. -->
         <sep gap="36"/>
     </category>
     `;

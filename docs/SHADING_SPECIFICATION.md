@@ -148,7 +148,7 @@ VM ごとに 1 個の `MovieAssetManager` を持つ。主な責務は次のと�
 
 資産名が見つからない場合は、セレクターの実装に従って最初の資産へフォールバックする。描画対象が時間範囲外なら、その frame では描画しない。
 
-時間範囲は `objects_timeWithin`、`objects_timeRange`、描画範囲 `T1 ~ T2`、`objects_animate` などの補間ブロック、`operator_easing` で同じ式（`scratch-vm/src/lib/time-range.js`）を使う。範囲は両端を含み、`T1 > T2` なら両端を入れ替える。時間オフセットなどで生じる 1e-9 秒未満の浮動小数点誤差は境界上として扱うため、同じ frame でブロック間の判定がずれない。補間は開始時刻まで開始値、終了時刻から終了値になる。
+時間範囲は `objects_timeWithin`、描画範囲 `T1 ~ T2`、`operator_easing` で同じ式（`scratch-vm/src/lib/time-range.js`）を使う。範囲は両端を含み、`T1 > T2` なら両端を入れ替える。時間オフセットなどで生じる 1e-9 秒未満の浮動小数点誤差は境界上として扱うため、同じ frame でブロック間の判定がずれない。補間は開始時刻まで開始値、終了時刻から終了値になる。
 
 #### Objects の合成規則
 
@@ -249,12 +249,12 @@ PenFX は `penfx` extension として登録され、ツールボックス上で�
 - PenFX の通常ブロックは VM primitive の視点では同期的に処理する。
 - package の展開、GLSL の compile/link、program 登録などの遅い処理は `runWithoutWaiting` で開始する。
 - package の初期化・検証で VM primitive から Promise を返さない。
-- PenFX が Objects のグループ、render pass、matte、frame graph 内で呼ばれた場合は、その位置を保ったまま frame graph に収集する。
+- PenFX が Objects のグループや frame graph 内で呼ばれた場合は、その位置を保ったまま frame graph に収集する。
 - frame 外の直接実行でも、GL state を保存・復元して後続の Scratch 描画へ影響させない。
 - 色は premultiplied alpha を前提とする。GLSL で RGB を処理する場合は必要に応じて straight color に戻し、出力時に alpha を掛け直す。
 - `u_time` と `u_frame` は実時間ではなく Movie タイムライン由来であり、同じ frame では同じ値になる。
   値はブロックを実行したスレッドの評価時刻（§15.1、reader `timeline`）で、ローカル時間・時間サンプリングの中では
-  その時刻になる。非表示の旧時間スコープ（legacy）は適用しない。ブロック実行時に uniform として確定するので、
+  その時刻になる。ブロック実行時に uniform として確定するので、
   frame graph に収集されて後で flush されても値は変わらない。`u_frame = round(u_time × framerate)`。
 
 ### 4.3 Custom shader package
@@ -546,39 +546,18 @@ MovieAssetManager が扱う主要な project JSON key は次のとおり。
 
 ### 11.1 Objects の非表示ブロック
 
-#### パレットから外した時間・色・ライト
+#### パレットから外したライト
 
 | Opcode | 役割 |
 | --- | --- |
-| `objects_timelineTime` | Movie タイムラインの現在時刻を秒で返す |
-| `objects_leftKeyframeTime` | 2 つのキーフレーム時刻の早い方を返す |
-| `objects_posterizeTime` | 時間を指定 FPS の刻みに量子化して返す |
-| `objects_interpolateColor` | 2 色を時間範囲と easing で補間 |
 | `looks_clearlight` | ユーザー定義ライトを全消去。opcode は旧 ID のまま |
 | `looks_addpointlight` | 点光源を追加。opcode は旧 ID のまま |
 | `looks_addlight` | スポット光源を追加。opcode は旧 ID のまま |
 
-#### 旧アニメーション／カーブ系
-
-`objects_animate`、`objects_loopValue`、`objects_pingPongValue`、`objects_wiggle`、
-`objects_interpolateAngle`、`objects_interpolateVector`、`objects_numberCurve`、
-`objects_colorCurve`、`objects_angleCurve`、`objects_stepCurve`、
-`objects_instanceId`、`objects_instanceSeed`
-
-特に `objects_animate` は実装上の評価関数を残しているが、現行パレットには表示しない互換性専用ブロックである。
-
-#### 旧合成・時間制御
-
-`objects_group`、`objects_simulation`、`objects_matte`、`objects_renderPass`、
-`objects_drawPass`、`objects_clearPass`、`objects_repeat`、`objects_timeOffset`、
-`objects_timeRange`、`objects_timeScale`、`objects_timeLoop`、`objects_timeFreeze`、
-`objects_timeReverse`、`objects_timeRemap`
-
-旧時間制御ブロック（`objects_timeOffset`〜`objects_timeRemap`、`objects_repeat` の時間オフセット）の時間スコープは
-`legacy: true` で、Objects の時刻（描画の時間範囲、Objects のレポーター、ビデオ）にだけ効く。`operator_easing` と
-PenFX の `u_time` / `u_frame` には効かない（以前と同じ）。新しい `objects_localTime` と時間サンプリングのブロックの
-スコープはすべての読み手に効く（§15.1）。非表示の `objects_simulation` は名前付きの Group を作るだけの互換ブロックで、
-Simulation カテゴリ（§14）とは別のものである。
+パレットから外していた旧 Objects ブロック（`objects_timelineTime`、`objects_animate` などの時間・アニメーション・
+カーブ・インスタンスのレポーター、`objects_group`、`objects_matte`、render pass、`objects_repeat`、
+`objects_timeOffset`〜`objects_timeRemap` の時間制御）は削除した。時間スコープに旧ブロック専用の区別（legacy）は
+ない。
 
 ### 11.2 旧 Movie Looks／Sound opcode
 
@@ -704,16 +683,16 @@ Simulation カテゴリ（§14）とは別のものである。
 | reader | 基準 | スコープ | 使うもの |
 | --- | --- | --- | --- |
 | `objects` | タイムライン時刻（描画は evaluationTime） | すべて | Objects のレポーター、描画の時間範囲、ビデオ、シミュレーションの読み取り、剛体の姿勢 |
-| `timer` | プロジェクトタイマー | legacy 以外 | `operator_easing`、`sensing_timer`（`タイマー` ブロック。インタプリタ・コンパイラとも。シミュレーションのステップの中では固定の 0 のまま） |
-| `timeline` | タイムライン時刻 | legacy 以外 | PenFX の `u_time` / `u_frame` |
+| `timer` | プロジェクトタイマー | すべて | `operator_easing`、`sensing_timer`（`タイマー` ブロック。インタプリタ・コンパイラとも。シミュレーションのステップの中では固定の 0 のまま） |
+| `timeline` | タイムライン時刻 | すべて | PenFX の `u_time` / `u_frame` |
 
-スコープの外と legacy スコープだけの中では、easing と PenFX の値は以前と同じ。シミュレーションのステップの中では
+スコープの外では、easing と PenFX の値はプロジェクトタイマーとタイムライン時刻そのもの。シミュレーションのステップの中では
 どの reader もシミュレーション時間を返す。
 
 ### 15.2 ローカル時間
 
 `objects_localTime` の `t′` は [`SIMULATION.md`](SIMULATION.md) の表のとおり（offset、speed、posterize、freeze、loop、reverse、remap）。
-posterize は `objects_posterizeTime` と同じ式 `floor(t × fps + 1e-9) / fps`（fps ≤ 0 なら無変換）。入れ子は外側から適用する。
+posterize の式は `floor(t × fps + 1e-9) / fps`（fps ≤ 0 なら無変換）。入れ子は外側から適用する。
 
 ### 15.3 時間サンプリング
 

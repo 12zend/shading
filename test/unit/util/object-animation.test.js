@@ -1,18 +1,8 @@
 import {
-    calculateAnimationValue,
-    calculateLoopValue,
-    calculatePingPongValue,
-    calculateWiggleValue,
-    evaluateAngleCurve,
     evaluateBezierPath,
-    evaluateColorCurve,
     evaluateNumberCurve,
-    evaluateStepCurve,
     evaluateTimeScopes,
-    getAnimationProgress,
     getObjectTime,
-    interpolateAngle,
-    interpolateColor,
     isTimeWithin,
     posterizeTime
 } from '../../../scratch-vm/src/lib/object-animation';
@@ -32,43 +22,16 @@ describe('Objects animation values', () => {
         expect(calculateEasingProgress('Back Out', 0.75)).toBeGreaterThan(1);
     });
 
-    test('animates any numeric value against explicit timeline bounds', () => {
-        const options = {from: -300, to: 0, start: 0.5, end: 1.5, easing: 'Linear'};
-        expect(calculateAnimationValue(options, 0)).toBe(-300);
-        expect(calculateAnimationValue(options, 1)).toBe(-150);
-        expect(calculateAnimationValue(options, 2)).toBe(0);
-        expect(getAnimationProgress({start: 0.5, end: 1.5, easing: 'Linear'}, 1)).toBe(0.5);
-    });
-
-    test('loops and ping-pongs deterministically when seeking in either direction', () => {
-        expect(calculateLoopValue(0, 100, 2, 0.5)).toBe(25);
-        expect(calculateLoopValue(0, 100, 2, 2.5)).toBe(25);
-        expect(calculateLoopValue(0, 100, 2, -0.5)).toBe(75);
-        expect(calculatePingPongValue(0, 100, 2, 0.5)).toBe(50);
-        expect(calculatePingPongValue(0, 100, 2, 1)).toBe(100);
-        expect(calculatePingPongValue(0, 100, 2, 1.5)).toBe(50);
-    });
-
-    test('wiggle is smooth, seeded, bounded, and independent of evaluation history', () => {
-        const first = calculateWiggleValue(2, 20, 7, 1.25);
-        const repeated = calculateWiggleValue(2, 20, 7, 1.25);
-        const differentSeed = calculateWiggleValue(2, 20, 8, 1.25);
-        expect(repeated).toBe(first);
-        expect(Math.abs(first)).toBeLessThanOrEqual(20);
-        expect(differentSeed).not.toBe(first);
-        expect(calculateWiggleValue(0, 20, 7, 1.25)).toBe(0);
-    });
-
-    test('reads deterministic timeline time and applies a component time offset', () => {
+    test('reads deterministic timeline time through the thread time scopes', () => {
         const runtime = {movieAssetManager: {timeline: {currentTime: 4.25}}};
-        const util = {thread: {objectTimeOffset: 0.75}};
+        const util = {thread: {objectTimeScopes: [{type: 'offset', offset: 0.75}]}};
         expect(getObjectTime(runtime, util)).toBe(3.5);
     });
 
     test('falls back to the Scratch timer outside a Movie timeline', () => {
         const util = {
             ioQuery: jest.fn(() => 2.5),
-            thread: {objectTimeOffset: 0.5}
+            thread: {objectTimeScopes: [{type: 'offset', offset: 0.5}]}
         };
         expect(getObjectTime({}, util)).toBe(2);
         expect(util.ioQuery).toHaveBeenCalledWith('clock', 'projectTimer');
@@ -91,16 +54,9 @@ describe('Objects animation values', () => {
         expect(isTimeWithin(-10, '-Infinity', 0)).toBe(true);
     });
 
-    test('interpolates colors and chooses the shortest angle path', () => {
-        expect(interpolateColor('#000000', '#ffffff', 0.5)).toBe('#808080');
-        expect(interpolateColor('#f00', '#00f', 0.5)).toBe('#800080');
-        expect(interpolateAngle(350, 10, 0.5)).toBe(360);
-        expect(interpolateAngle(10, 350, 0.5)).toBe(0);
-    });
-
     test('composes deterministic local-time scopes without evaluation history', () => {
         const scopes = [
-            {type: 'range', start: 2},
+            {type: 'offset', offset: 2},
             {type: 'scale', scale: 0.5},
             {type: 'loop', duration: 2}
         ];
@@ -111,12 +67,8 @@ describe('Objects animation values', () => {
         expect(evaluateTimeScopes(1.5, [{type: 'remap', map: '0:0; 1:0.8; 2:0.2'}])).toBeCloseTo(0.5);
     });
 
-    test('evaluates named curve values directly from local time', () => {
+    test('evaluates number curves (the remap time scope) directly from local time', () => {
         expect(evaluateNumberCurve('0:0; 1:100', 0.25)).toBe(25);
-        expect(evaluateColorCurve('0:#000000; 1:#ffffff', 0.5)).toBe('#808080');
-        expect(evaluateAngleCurve('0:350; 1:10', 0.5)).toBe(360);
-        expect(evaluateStepCurve('0:one; 1:two', 0.999)).toBe('one');
-        expect(evaluateStepCurve('0:one; 1:two', 1)).toBe('two');
     });
 
     test('builds connected cubic Bezier segments through space-separated Scratch list points', () => {
