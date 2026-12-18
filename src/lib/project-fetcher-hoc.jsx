@@ -5,8 +5,6 @@ import bindAll from 'lodash.bindall';
 import {connect} from 'react-redux';
 
 import {setProjectUnchanged} from '../reducers/project-changed';
-import {setProjectTitle} from '../reducers/project-title';
-import {setFileHandle} from '../reducers/tw';
 import {
     LoadingStates,
     getIsCreatingNew,
@@ -28,8 +26,6 @@ import {ProjectUnsharedError, ProjectFetchError} from './tw-load-project-error';
 
 import VM from 'scratch-vm';
 import {fetchProjectMeta} from './tw-project-meta-fetcher-hoc.jsx';
-import {takeHandoff, takePendingHandoffId} from './engine-handoff';
-import {getProjectTitleFromFileName} from './project-file';
 
 // TW: Temporary hack for project tokens
 const fetchProjectToken = async projectId => {
@@ -65,11 +61,8 @@ const ProjectFetcherHOC = function (WrappedComponent) {
         constructor (props) {
             super(props);
             bindAll(this, [
-                'fetchProject',
-                'fetchHandoffProject'
+                'fetchProject'
             ]);
-            this.pendingProjectTitle = null;
-            this.handoffFileHandle = null;
             storage.setProjectHost(props.projectHost);
             storage.setProjectToken(props.projectToken);
             storage.setAssetHost(props.assetHost);
@@ -101,16 +94,6 @@ const ProjectFetcherHOC = function (WrappedComponent) {
             }
             if (this.props.isShowingProject && !prevProps.isShowingProject) {
                 this.props.onProjectUnchanged();
-                // Runs after TitledHOC (a child) has reset the title of the new project.
-                if (this.pendingProjectTitle !== null) {
-                    if (this.pendingProjectTitle) this.props.onSetProjectTitle(this.pendingProjectTitle);
-                    this.pendingProjectTitle = null;
-                }
-                // A file handed over by another engine keeps saving to the file it came from.
-                if (this.handoffFileHandle) {
-                    this.props.onSetFileHandle(this.handoffFileHandle);
-                    this.handoffFileHandle = null;
-                }
             }
             if (this.props.isShowingProject && (prevProps.isLoadingProject || prevProps.isCreatingNew)) {
                 this.props.onActivateTab(BLOCKS_TAB_INDEX);
@@ -122,11 +105,6 @@ const ProjectFetcherHOC = function (WrappedComponent) {
             // the project shouldn't be running while fetching the new project
             this.props.vm.clear();
             this.props.vm.quit();
-            this.pendingProjectTitle = null;
-            this.handoffFileHandle = null;
-
-            const handoffId = takePendingHandoffId();
-            if (handoffId) return this.fetchHandoffProject(handoffId, loadingState);
 
             let assetPromise;
             // In case running in node...
@@ -181,28 +159,6 @@ const ProjectFetcherHOC = function (WrappedComponent) {
                     log.error(err);
                 });
         }
-        // Another engine version opened this page to load a project file the user chose there.
-        fetchHandoffProject (id, loadingState) {
-            return takeHandoff(id)
-                .catch(error => {
-                    log.error(error);
-                    return null;
-                })
-                .then(file => {
-                    if (!file) {
-                        // Already taken (an old link) or storage is unavailable: start normally instead.
-                        log.warn('The project file opened in another version of the editor was not found.');
-                        return this.fetchProject(this.props.reduxProjectId, loadingState);
-                    }
-                    this.pendingProjectTitle = getProjectTitleFromFileName(file.fileName);
-                    this.handoffFileHandle = file.fileHandle;
-                    this.props.onFetchedProjectData(file.data, loadingState);
-                })
-                .catch(err => {
-                    this.props.onError(err);
-                    log.error(err);
-                });
-        }
         render () {
             const {
                 /* eslint-disable no-unused-vars */
@@ -214,8 +170,6 @@ const ProjectFetcherHOC = function (WrappedComponent) {
                 onError: onErrorProp,
                 onFetchedProjectData: onFetchedProjectDataProp,
                 onProjectUnchanged,
-                onSetFileHandle,
-                onSetProjectTitle,
                 projectHost,
                 projectId,
                 reduxProjectId,
@@ -245,8 +199,6 @@ const ProjectFetcherHOC = function (WrappedComponent) {
         onError: PropTypes.func,
         onFetchedProjectData: PropTypes.func,
         onProjectUnchanged: PropTypes.func,
-        onSetFileHandle: PropTypes.func,
-        onSetProjectTitle: PropTypes.func,
         projectHost: PropTypes.string,
         projectToken: PropTypes.string,
         projectId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
@@ -274,9 +226,7 @@ const ProjectFetcherHOC = function (WrappedComponent) {
         onFetchedProjectData: (projectData, loadingState) =>
             dispatch(onFetchedProjectData(projectData, loadingState)),
         setProjectId: projectId => dispatch(setProjectId(projectId)),
-        onProjectUnchanged: () => dispatch(setProjectUnchanged()),
-        onSetFileHandle: fileHandle => dispatch(setFileHandle(fileHandle)),
-        onSetProjectTitle: title => dispatch(setProjectTitle(title))
+        onProjectUnchanged: () => dispatch(setProjectUnchanged())
     });
     // Allow incoming props to override redux-provided props. Used to mock in tests.
     const mergeProps = (stateProps, dispatchProps, ownProps) => Object.assign(

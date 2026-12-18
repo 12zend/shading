@@ -24,23 +24,12 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
-          # Older engines are built from their commits (engine-versions.json).
-          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-
-      # Finished builds of archived engines (scripts/build-engines.cjs); only newly released engines are built.
-      - name: Restore archived engine builds
-        uses: actions/cache@v4
-        with:
-          path: .engine-builds
-          key: engine-builds-pages-${{ hashFiles('engine-versions.json', 'scripts/build-engines.cjs', '.github/workflows/static.yml') }}
-          restore-keys: |
-            engine-builds-pages-
 
       - name: Install dependencies
         run: npm ci
@@ -50,12 +39,6 @@ jobs:
           NODE_ENV: production
           ROOT: /shading/
         run: npm run build
-
-      - name: Build older engines
-        env:
-          NODE_ENV: production
-          ROOT: /shading/
-        run: npm run build:engines
 
       - name: Add .nojekyll
         run: touch build/.nojekyll

@@ -2,45 +2,13 @@
 
 Guidelines for coding agents working on this repository.
 
-> [!IMPORTANT]
-> **Every new feature gets a new engine version in `./engine-versions.json`.**
-> After committing a feature, record its **version**, **version name** and **commit** with `npm run release:engine` and commit the result. A feature is not finished until that release commit exists. See [Engine Version Records](#engine-version-records-required).
+## No Backward Compatibility
 
-## Engine Version Records (REQUIRED)
+Shading follows its owner's current idea of the ideal editor, so compatibility is not kept:
 
-`./engine-versions.json` lists every release of the editor (the "engine"). It is not only a changelog:
-
-- `current` is the version this build writes into saved `.shade` files. It must equal `SHADING_PROJECT_VERSION` in `scratch-vm/src/lib/project-format.js` (checked by `test/unit/util/engine-versions.test.js`).
-- Every other entry is an archived engine that `npm run build:engines` checks out from its `commit` and deploys under `engines/<version>/`, so `.shade` files open in the engine that saved them. That commit must be engine `<version>` (its own list has that `current`) and must contain `src/lib/engine-handoff.js`, or the deploy fails.
-
-See `docs/ENGINE_VERSIONS.md` for engine switching.
-
-### When to release a version
-- Any task that adds a feature (a `feat` commit) ends with a new version. Bug fixes, refactors, tests and docs alone do not.
-- Bump the **minor** version (`1.0.0` → `1.1.0`). A **major** bump (`2.0.0`) is only for changes older engines cannot read, and only with explicit user approval: older engines refuse files with a newer major version.
-- Release once per task, after its last feature commit, even when the task adds several features; list them in the final report. Each version adds one archived engine build to every deploy.
-
-### How to release
-1. Commit the features as `feat(...)` commits with passing checks.
-2. Preview with `npm run release:engine -- --dry-run`, then run `npm run release:engine`. Pass a version for an approved major bump (`npm run release:engine -- 2.0.0`) and `--name=<name>` for a name other than `Shading <version>`.
-3. Run `npx jest test/unit/util/engine-versions`.
-4. Commit only `engine-versions.json` and `scratch-vm/src/lib/project-format.js` as `chore(engine): release Shading X.Y.Z`.
-
-The script makes these edits (follow the same rules if you ever edit by hand):
-
-| Field | Value |
-| --- | --- |
-| Outgoing entry's `commit` | The last commit of that version: the parent of the oldest `feat` commit since the list last changed (`--base` to override). This is the only change ever made to an existing entry. |
-| New entry `version` | `MAJOR.MINOR.PATCH`, higher than every listed version, appended to the end of `versions` (oldest first). |
-| New entry `name` | `Shading <version>`, shown in the engine-switch dialog. |
-| New entry `commit` | Full 40-character hash of the newest `feat` commit of the release (`--commit` to override). |
-| New entry `date` | That commit's date, `YYYY-MM-DD`. |
-| `current`, `SHADING_PROJECT_VERSION` | The new version. |
-
-### Rules
-- Never change the `version`, `name` or `date` of existing entries, or reorder or delete them.
-- Never guess a hash or use a short hash. If the script refuses a commit, report why instead of forcing it.
-- Include the new version, name and commit in the final report.
+- Only the latest editor is built and deployed. There are no archived engine versions, version releases or engine switching.
+- Old `.shade` files, saved opcodes, menu names and plugin APIs may stop working when a change needs it. Do not add migrations, legacy aliases or fallbacks for old data unless the user asks for them, and remove existing compatibility code when it gets in the way.
+- `SHADING_PROJECT_VERSION` in `scratch-vm/src/lib/project-format.js` only marks a file as `.shade`; do not bump it per feature.
 
 ## Block Execution Must Not Add Delay
 
@@ -62,7 +30,7 @@ Existing blocks with deliberately documented atomic behavior are compatibility e
 
 - Effects and other specialised features are plugins in the separate `shading-plugins` repository (one zippable folder per plugin), loaded through `src/lib/plugins/`. Do not add effect-specific code, shaders or assets back into the core; extend the plugin API instead. See `docs/PLUGINS.md`.
 - The block rules above apply to plugin blocks. Plugin tests load the official plugins from `../shading-plugins` (or `SHADING_PLUGINS_DIR`).
-- Keep the legacy Looks opcodes and `penfx_menu_shader_penfx_builtins_*` menu names stable; saved projects reference them.
+- The legacy Looks opcodes and `penfx_menu_shader_penfx_builtins_*` menu names exist only for old projects; they may be renamed or removed (see [No Backward Compatibility](#no-backward-compatibility)).
 
 ## Code Map
 
@@ -102,8 +70,7 @@ Unit tests use stubs for WebGL and scratch-blocks, so open the editor (`npm star
 4. At each milestone, run the relevant checks (format, lint, typecheck, tests, build, or a targeted manual check). Fix failures caused by the changes before committing.
 5. Review `git diff` and `git status`. Stage **only files related to that milestone**, then create a commit with a descriptive message.
 6. Continue to the next milestone and repeat.
-7. If the task added features, release a new engine version after the last feature commit, as described in [Engine Version Records](#engine-version-records-required).
-8. Report the changes, checks performed, commit hashes, and any remaining issues.
+7. Report the changes, checks performed, commit hashes, and any remaining issues.
 
 ## Branches
 - Commit directly to `develop`. Do not create new branches (feature, fix or any other), even when the default branch is checked out.
@@ -143,6 +110,5 @@ Commit at a natural boundary, such as:
 ## Final report
 Provide a concise summary including:
 - Completed milestones and corresponding commit hashes/messages.
-- The engine version released, if any (version, name, commit).
 - Tests/builds/checks executed and their results.
 - Uncommitted changes (if any), blockers, and recommended next steps.

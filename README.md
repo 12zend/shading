@@ -67,7 +67,6 @@ Cloudflare 向けビルドは `ROOT=/` を指定し、JavaScript・manifest を�
 shading.app へのデプロイは GitHub Actions（`.github/workflows/deploy-cloudflare.yml`）が行います。`develop` への push で
 `npm run build:cloudflare` を実行し、`wrangler deploy --config cloudflare/wrangler.jsonc` で同じ Worker（`shading-app`）と
 `shading.app/*` のルートへアップロードします。Cloudflare 側のビルドは 20 分で打ち切られるため使いません。
-古いエンジンのビルド結果は `actions/cache` で保持し、新しく増えたバージョンだけをビルドします（[docs/ENGINE_VERSIONS.md](docs/ENGINE_VERSIONS.md)）。
 
 初回の設定:
 
