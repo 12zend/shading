@@ -381,6 +381,8 @@ export class BlockTypeInfo {
       }
     }
     for (const workspaceBlock of flyoutWorkspace.getTopBlocks()) {
+      // A block without a definition has no inputs to search by, and one such block made every query fail.
+      if (!Blockly.Blocks[workspaceBlock.type]) continue;
       blocks.push(
         ...BlockTypeInfo._createBlocks(
           workspace,
