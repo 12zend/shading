@@ -241,18 +241,6 @@ const createPenFXClass = vm => {
         endGroup (options) {
             this._safe(engine => engine.endGroup(options));
         }
-        drawRenderPass (name, options) {
-            this._safe(engine => engine.drawRenderPass(name, options));
-        }
-        clearRenderPass (name) {
-            if (!this.engine) return;
-            this._safe(engine => engine.clearRenderPass(name));
-        }
-        clearRenderPasses () {
-            if (!this.engine) return;
-            this._safe(engine => engine.clearRenderPasses());
-        }
-
         // Layers run immediately even inside an effect capture: they hold drawing, not an effect.
         beginLayer () {
             return this._runOnEngine(engine => engine.beginLayer(), false);
@@ -286,18 +274,6 @@ const createPenFXClass = vm => {
             return this._runOnEngine(engine => engine.getAccumulationPrecision(), null);
         }
 
-        beginMatte () {
-            return this._runOnEngine(engine => engine.beginMatte(), false);
-        }
-
-        beginMatteMask () {
-            return this._runOnEngine(engine => engine.beginMatteMask(), false);
-        }
-
-        endMatte (options) {
-            return this._runOnEngine(engine => engine.endMatte(options), false);
-        }
-
         beginFrame () {
             return this._runOnEngine(engine => engine.beginFrame(), false);
         }
@@ -315,7 +291,6 @@ const createPenFXClass = vm => {
             if (!this.engine) return;
             this._runOnEngine(engine => {
                 engine.clearGroupStack();
-                engine.clearMatteStack();
                 engine.clearAccumulationStack();
                 engine._restoreGLState();
             });

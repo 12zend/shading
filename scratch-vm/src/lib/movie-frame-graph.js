@@ -141,8 +141,6 @@ const optimizeNode = node => {
     // so pruning an empty Scene would silently remove an authored operation from the frame order.
     if (node.type === FRAME_GRAPH_NODE_TYPES.SCENE) return optimized;
     if (node.type === FRAME_GRAPH_NODE_TYPES.COMPOSITE && node.operation === 'effect') return optimized;
-    if (node.type === FRAME_GRAPH_NODE_TYPES.COMPOSITE &&
-        ['clear-pass', 'render-pass'].includes(node.operation)) return optimized;
     if (!children.length) return null;
 
     // Structural groups do not need their own render target. Flattening them reduces traversal and allocations

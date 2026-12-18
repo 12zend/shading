@@ -231,7 +231,7 @@ single-pass だけでは、Gaussian blur の複数 pass、depth texture、displa
 }
 ```
 
-`programs[].bind` に指定できるのは、本体の合成用 program（`copy`、`composite`、`groupOver`、`matteOver`）と、
+`programs[].bind` に指定できるのは、本体の合成用 program（`copy`、`composite`、`groupOver`）と、
 インストール済みプラグインが `registerProgram` で公開している program slot（例: Blur プラグインの `gaussian`）です。
 block の実行時だけ、その package の program が slot に割り当てられます。他の package や既定ブロックの shader を
 グローバルに上書きしません。

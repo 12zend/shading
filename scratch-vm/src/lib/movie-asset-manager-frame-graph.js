@@ -192,21 +192,6 @@ const MovieAssetManagerFrameGraphMethods = {
         }, parent));
     },
 
-    enqueueFrameGraphDrawPass (passName, options) {
-        return Boolean(this.createFrameGraphNode(FRAME_GRAPH_NODE_TYPES.DRAW, {
-            drawKind: 'render-pass',
-            options,
-            passName
-        }));
-    },
-
-    enqueueFrameGraphClearPass (passName) {
-        return Boolean(this.createFrameGraphNode(FRAME_GRAPH_NODE_TYPES.COMPOSITE, {
-            operation: 'clear-pass',
-            passName
-        }));
-    },
-
     enqueueFrameGraphDrawingOperation (drawKind, target = null) {
         return Boolean(this.createFrameGraphNode(FRAME_GRAPH_NODE_TYPES.DRAW, {
             drawKind,
@@ -432,38 +417,7 @@ const MovieAssetManagerFrameGraphMethods = {
             }
             return;
         }
-        if (node.operation === 'clear-pass') {
-            if (penFX && typeof penFX.clearRenderPass === 'function') penFX.clearRenderPass(node.passName);
-            return;
-        }
         if (node.operation === 'bake') return this.executeFrameGraphBake(node, context);
-        if (node.operation === 'matte') {
-            const source = node.children[0];
-            const mask = node.children[1];
-            const sourceContext = this.createFrameGraphPassContext(context, source || node);
-            const maskContext = this.createFrameGraphPassContext(context, mask || node);
-            if (!penFX || typeof penFX.beginMatte !== 'function' || penFX.beginMatte() === false) {
-                const pendingSource = source ? this.executeFrameGraphNode(source, sourceContext) : null;
-                return this.finishFrameGraphScope(pendingSource, () => {
-                    this.setFrameGraphDepthResource(context, null);
-                }, context.generation);
-            }
-            const renderSource = source ? this.executeFrameGraphNode(source, sourceContext) : null;
-            const renderMask = () => {
-                if (this.frameGraphRenderer &&
-                    this.frameGraphRenderer.generation !== context.generation) return;
-                if (typeof penFX.beginMatteMask !== 'function' || penFX.beginMatteMask() === false) return;
-                if (mask) return this.executeFrameGraphNode(mask, maskContext);
-            };
-            const finish = () => {
-                if (typeof penFX.endMatte === 'function') penFX.endMatte({mode: node.mode});
-                this.setFrameGraphDepthResource(context, null);
-            };
-            if (renderSource && typeof renderSource.then === 'function') {
-                return this.finishFrameGraphScope(renderSource.then(renderMask), finish, context.generation);
-            }
-            return this.finishFrameGraphScope(renderMask(), finish, context.generation);
-        }
         const passContext = this.createFrameGraphPassContext(context, node);
         if (!penFX || typeof penFX.beginGroup !== 'function') {
             const pendingChildren = this.executeFrameGraphChildren(node, passContext);
@@ -480,13 +434,11 @@ const MovieAssetManagerFrameGraphMethods = {
             if (typeof penFX.endGroup === 'function') {
                 if (node.operation === 'blend') {
                     penFX.endGroup({blendMode: node.blendMode, opacity: node.opacity});
-                } else if (node.operation === 'render-pass') {
-                    penFX.endGroup({composite: false, passName: node.passName});
                 } else {
                     penFX.endGroup();
                 }
             }
-            if (node.operation !== 'render-pass') this.setFrameGraphDepthResource(context, null);
+            this.setFrameGraphDepthResource(context, null);
         };
         return this.finishFrameGraphScope(pending, finish, context.generation);
     },
@@ -607,21 +559,13 @@ const MovieAssetManagerFrameGraphMethods = {
                 this.setFrameGraphDepthResource(context, null);
                 return;
             }
-            if (node.drawKind === 'render-pass') {
-                const penFX = this.penFX || this.runtime.penFX;
-                if (penFX && typeof penFX.drawRenderPass === 'function') {
-                    penFX.drawRenderPass(node.passName, node.options);
-                }
-                this.setFrameGraphDepthResource(context, null);
-                return;
-            }
             const configuration = applyObjectTransforms(node.configuration, context.transforms);
             if (node.drawKind === 'shape') {
                 return this.drawShapeImmediately(node.target, configuration, node.camera);
             }
             return this.drawObjectImmediately(node.target, configuration, node.camera);
         });
-        if (['clear', 'sprite', 'render-pass'].includes(node.drawKind)) return render;
+        if (['clear', 'sprite'].includes(node.drawKind)) return render;
         return this.trackFrameGraphDepthResource(render, context, node, node.target, previousResource);
     },
 

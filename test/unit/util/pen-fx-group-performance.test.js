@@ -75,7 +75,7 @@ describe('Objects grouping GPU resource scaling', () => {
         expect(gl.deleteTexture).toHaveBeenLastCalledWith(outstanding.texture);
     });
 
-    test('keeps blend, opacity, expanded effects and named passes on their isolated paths', () => {
+    test('keeps blend, opacity and expanded effects on their isolated paths', () => {
         const {engine, skin} = makeEngine();
         engine.beginGroup();
         engine.noteDrawBounds(skin, 0, 0, 10, 10);
@@ -87,10 +87,6 @@ describe('Objects grouping GPU resource scaling', () => {
         engine.endGroup();
         expect(engine._render).toHaveBeenLastCalledWith('composite', 'work-fb', expect.any(Array),
             {u_blend: 0, u_opacity: 1}, ['u_blend']);
-        engine.beginGroup();
-        engine.endGroup({composite: false, passName: 'saved'});
-        expect(engine.groupBufferPool).toHaveLength(0);
-        expect(engine.renderPasses.get('saved').texture).toBe('texture-1');
     });
 
     test('returns a baked layer without compositing it and pools it once released', () => {
