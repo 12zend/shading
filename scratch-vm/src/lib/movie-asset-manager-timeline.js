@@ -213,7 +213,6 @@ const MovieAssetManagerTimelineMethods = {
     resetFrameEvaluation () {
         this.timeline.renderFrameThreads = [];
         this.timeline.waitingForFrame = false;
-        this.timeline.waitingForVideo = false;
     },
 
     // Forget an `initialize` that has not finished.
@@ -567,7 +566,6 @@ const MovieAssetManagerTimelineMethods = {
         };
         add(this.renderingFrameWrite);
         addSet(this.timeline.initializePromises);
-        addSet(this.blockingVideoRenders);
         add(this.frameGraphRenderPromise);
         for (const state of this.targetStates.values()) {
             add(state.objectDrawPromise);
@@ -724,15 +722,14 @@ const MovieAssetManagerTimelineMethods = {
             const hasInitializePromises = this.timeline.initializePromises instanceof Set &&
                 this.timeline.initializePromises.size > 0;
             if (this.hasActiveInitializeThreads() || hasInitializePromises ||
-                this.hasBlockingVideoRenders() || this.hasPendingVisualRenders()) return;
+                this.hasPendingVisualRenders()) return;
             this.finishTimelineInitialize();
         }
-        if (this.timeline.waitingForFrame || this.timeline.waitingForVideo) {
-            if (this.hasBlockingVideoRenders() || this.hasPendingVisualRenders()) return;
+        if (this.timeline.waitingForFrame) {
+            if (this.hasPendingVisualRenders()) return;
             // Continue the frame's existing threads after every slow visual operation has completed. Do not
             // restart the hat or advance the deterministic clock while the current frame is still being drawn.
             this.timeline.waitingForFrame = false;
-            this.timeline.waitingForVideo = false;
             this.timeline.renderedThisStep = true;
             if (this.timeline.playing) this.holdTimelineClock(this.timeline.currentTime);
             return;
@@ -802,10 +799,8 @@ const MovieAssetManagerTimelineMethods = {
         this.flushFrameGraph();
         if (!this.timeline.renderedThisStep) return;
         this.timeline.renderedThisStep = false;
-        const waitingForVideo = this.hasBlockingVideoRenders();
-        if (waitingForVideo || this.hasPendingVisualRenders() || this.hasActiveRenderFrameThreads()) {
+        if (this.hasPendingVisualRenders() || this.hasActiveRenderFrameThreads()) {
             this.timeline.waitingForFrame = true;
-            this.timeline.waitingForVideo = waitingForVideo;
             return;
         }
         this.resetFrameEvaluation();

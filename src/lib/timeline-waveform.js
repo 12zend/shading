@@ -66,46 +66,30 @@ const isRenderFrameScript = (blocks, blockId) => {
 /**
  * Sound events that can be placed on the timeline without running the project.
  * @param {VirtualMachine} vm Scratch VM.
- * @param {number} framerate Timeline frame rate, for frame-based sound blocks.
  * @returns {Array<object>} Events with target, sound, start, end, speed and volume.
  */
-const collectSoundEvents = (vm, framerate) => {
+const collectSoundEvents = vm => {
     const events = [];
     const targets = (vm && vm.runtime && vm.runtime.targets) || [];
     for (const target of targets) {
         if (!target || !target.isOriginal || !target.blocks || !target.sprite) continue;
         const blocks = target.blocks;
         for (const block of Object.values(blocks._blocks || {})) {
-            const isLayer = block.opcode === 'objects_draw';
-            if (!isLayer && block.opcode !== 'sound_playattime' && block.opcode !== 'sound_playatframe') continue;
+            if (block.opcode !== 'objects_draw') continue;
             if (!isRenderFrameScript(blocks, block.id)) continue;
-            const soundName = isLayer ? readLayerSoundName(blocks, block) :
-                readLiteral(blocks, block.inputs.SOUND_MENU);
+            const soundName = readLayerSoundName(blocks, block);
             if (soundName === null) continue;
             const sound = (target.sprite.sounds || []).find(item => item && item.name === String(soundName));
             if (!sound) continue;
-            let start;
-            let end = Infinity;
-            let speed = 1;
-            let volume = 100;
-            if (block.opcode === 'sound_playatframe') {
-                const frame = literalNumber(blocks, block.inputs.FRAME, null);
-                if (frame === null) continue;
-                start = Math.max(0, frame) / framerate;
-            } else if (block.inputs.T1 || block.inputs.T2) {
-                start = literalNumber(blocks, block.inputs.T1, 0);
-                end = literalNumber(blocks, block.inputs.T2, Infinity);
-                if (start === null || end === null) continue;
-                start = Math.max(0, start);
-                end = Math.max(start, end);
-                speed = literalNumber(blocks, block.inputs.SPEED, 1);
-                volume = literalNumber(blocks, block.inputs.VOLUME, 100);
-                if (speed === null || volume === null) continue;
-                if (!(speed > 0)) speed = 1;
-            } else {
-                // The legacy TIME-only block plays from an offset when clicked; it has no timeline position.
-                continue;
-            }
+            let start = literalNumber(blocks, block.inputs.T1, 0);
+            let end = literalNumber(blocks, block.inputs.T2, Infinity);
+            if (start === null || end === null) continue;
+            start = Math.max(0, start);
+            end = Math.max(start, end);
+            let speed = literalNumber(blocks, block.inputs.SPEED, 1);
+            const volume = literalNumber(blocks, block.inputs.VOLUME, 100);
+            if (speed === null || volume === null) continue;
+            if (!(speed > 0)) speed = 1;
             events.push({
                 end,
                 sound,
@@ -175,8 +159,7 @@ const recompute = vm => {
     const manager = vm.runtime && vm.runtime.movieAssetManager;
     const timeline = manager && typeof manager.getTimelineState === 'function' ? manager.getTimelineState() : {};
     const duration = Number(timeline.duration) > 0 ? Number(timeline.duration) : 10;
-    const framerate = Number(timeline.framerate) > 0 ? Number(timeline.framerate) : 30;
-    const events = collectSoundEvents(vm, framerate);
+    const events = collectSoundEvents(vm);
     const pending = [];
     for (const event of events) {
         event.buffer = getLoadedBuffer(event.target, event.sound);

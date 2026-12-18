@@ -59,7 +59,9 @@ const drawAtTime = {
     fields: {SOURCE: 'costume'},
     inputs: {PX: reporter('operator_multiply', {NUM1: reporter('sensing_timer'), NUM2: 100}), PY: 0, PZ: 480}
 };
-const playSound = {opcode: 'sound_playattime', inputs: {SOUND_MENU: 'pop', T1: 0, T2: 10, SPEED: 1, VOLUME: 100}};
+const playSound = {
+    opcode: 'objects_draw', fields: {SOURCE: 'sound'}, inputs: {ASSET: 'sound:pop', T1: 0, T2: 10, SPEED: 1, VOLUME: 100}
+};
 
 describe.each([true, false])('the shading.objects time API (compiler %s)', compiler => {
     let harness;

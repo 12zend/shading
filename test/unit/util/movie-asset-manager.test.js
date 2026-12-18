@@ -761,29 +761,6 @@ describe('MovieAssetManager rendering performance', () => {
             expect(renderer.updateDrawablePosition.mock.calls.slice(-1)[0][1]).toEqual([0, 0]);
         });
 
-        test('each model and wall keeps the place it was drawn at', () => {
-            manager.queueModelSceneRender = jest.fn();
-            manager.getModelByName = () => ({assetId: 'cube'});
-            manager.getBuildingMaterialRecord = () => ({});
-            manager.getBuildingPrimitive = () => ({});
-            manager.installPrimitives();
-            const primitives = manager.runtime._primitives;
-            primitives.motion_gotoxyz({X: -100, Y: 0, Z: 480}, {target});
-            expect(primitives.looks_renderwall({MATERIAL: 'm'}, {target})).toBeUndefined();
-            primitives.motion_gotoxyz({X: 100, Y: 0, Z: 480}, {target});
-            manager.setTargetRotation(target, 0, 45, 0);
-            expect(primitives.looks_rendermodel({MODEL: 'Cube'}, {target})).toBeUndefined();
-            primitives.motion_gotoxyz({X: 0, Y: 0, Z: 480}, {target});
-
-            manager.flushFrameGraph();
-
-            const transforms = manager.getTargetState(target).modelScene.map(item => item.transform);
-            expect(transforms).toEqual([
-                expect.objectContaining({rotation: {x: 0, y: 0, z: 0}, worldX: -100}),
-                expect.objectContaining({rotation: {x: 0, y: 45, z: 0}, worldX: 100})
-            ]);
-        });
-
         test('a draw after a 3D scene shows the scene, not an earlier costume', () => {
             target.setCostume(1);
             stamp();
@@ -1223,72 +1200,6 @@ describe('MovieAssetManager rendering performance', () => {
         expect(gain.connect).toHaveBeenCalledWith(input);
     });
 
-    test('keeps the legacy sound block playing only at its selected frame', () => {
-        const manager = makeTimelineManager();
-        const playSound = jest.fn();
-        const sound = {name: 'Beat'};
-        const target = {
-            id: 'main',
-            soundEffects: {pan: 0, pitch: 0},
-            sprite: {sounds: [sound]},
-            volume: 100
-        };
-        const util = {
-            target,
-            thread: {peekStack: () => 'play-at-frame'}
-        };
-        manager.runtime._primitives.sound_play = playSound;
-        manager.timeline.playing = true;
-        manager.timeline.currentTime = 10 / 30;
-
-        manager.playSoundAtFrame({FRAME: 10, SOUND_MENU: 'Beat'}, util);
-        manager.playSoundAtFrame({FRAME: 10, SOUND_MENU: 'Beat'}, util);
-
-        expect(playSound).toHaveBeenCalledTimes(1);
-        expect(playSound).toHaveBeenCalledWith({SOUND_MENU: 'Beat'}, util);
-    });
-
-    test('plays the time-based sound immediately from the selected time', () => {
-        const manager = makeTimelineManager();
-        const source = {
-            connect: jest.fn(),
-            disconnect: jest.fn(),
-            playbackRate: {value: 1},
-            start: jest.fn(),
-            stop: jest.fn()
-        };
-        const gain = {
-            connect: jest.fn(),
-            disconnect: jest.fn(),
-            gain: {value: 1}
-        };
-        const input = {};
-        const sound = {name: 'Beat', soundId: 'beat'};
-        const target = {
-            id: 'main',
-            soundEffects: {pan: 0, pitch: 120},
-            sprite: {
-                soundBank: {getSoundPlayer: jest.fn(() => ({buffer: {duration: 8}}))},
-                sounds: [sound]
-            },
-            volume: 75
-        };
-        manager.runtime.audioEngine = {
-            audioContext: {
-                createBufferSource: jest.fn(() => source),
-                createGain: jest.fn(() => gain)
-            },
-            getInputNode: jest.fn(() => input)
-        };
-
-        manager.playSoundAtTime({SOUND_MENU: 'Beat', TIME: 1.25}, {target});
-
-        expect(source.playbackRate.value).toBe(2);
-        expect(source.start).toHaveBeenCalledWith(0, 1.25);
-        expect(gain.gain.value).toBe(0.75);
-        expect(gain.connect).toHaveBeenCalledWith(input);
-    });
-
     test('keeps paused timeline scrubbing silent', () => {
         const manager = makeTimelineManager();
         manager.startSound = jest.fn();
@@ -1309,64 +1220,6 @@ describe('MovieAssetManager rendering performance', () => {
         });
 
         expect(manager.startSound).not.toHaveBeenCalled();
-    });
-
-    test('does not restart a time-based sound on every render-frame step', () => {
-        const manager = makeTimelineManager();
-        manager.timeline.playing = true;
-        manager.startSound = jest.fn();
-        const target = {
-            id: 'main',
-            sprite: {sounds: [{name: 'Beat'}]}
-        };
-        const util = {
-            target,
-            thread: {peekStack: () => 'play-at-time'}
-        };
-
-        manager.playSoundAtTime({SOUND_MENU: 'Beat', TIME: 0.5}, util);
-        manager.playSoundAtTime({SOUND_MENU: 'Beat', TIME: 0.5}, util);
-
-        expect(manager.startSound).toHaveBeenCalledTimes(1);
-        expect(manager.startSound).toHaveBeenCalledWith(target, target.sprite.sounds[0], {
-            offset: 0.5,
-            pan: 0,
-            speed: 1,
-            volume: 100
-        });
-    });
-
-    test('records the sound offset when rendering a time-based sound', () => {
-        const manager = makeTimelineManager();
-        const sound = {name: 'Beat'};
-        const target = {
-            blocks: {
-                getBlock: jest.fn(() => ({opcode: 'event_renderframe'}))
-            },
-            id: 'main',
-            soundEffects: {pan: -25, pitch: 120},
-            sprite: {sounds: [sound]},
-            volume: 75
-        };
-        manager.timeline.playing = false;
-        manager.timeline.recording = true;
-        manager.timeline.renderFrameIndex = 12;
-
-        const util = {target, thread: {peekStack: () => 'play-at-time'}};
-        manager.playSoundAtTime({SOUND_MENU: 'Beat', TIME: 0.25}, util);
-        manager.timeline.renderFrameIndex = 13;
-        manager.playSoundAtTime({SOUND_MENU: 'Beat', TIME: 0.25}, util);
-
-        expect(manager.renderingSoundEvents).toEqual([{
-            dedupeKey: 'main:play-at-time',
-            frame: 12,
-            offset: 0.25,
-            pan: -25,
-            pitch: 120,
-            sound,
-            target,
-            volume: 75
-        }]);
     });
 
     test('plays the ranged sound from its timeline position and updates eased volume in place', () => {
@@ -1446,58 +1299,6 @@ describe('MovieAssetManager rendering performance', () => {
             sound,
             target,
             volume: 42
-        }]);
-    });
-
-    test('the ranged sound primitive returns immediately without a Promise', () => {
-        const manager = makeTimelineManager();
-        const target = {id: 'main', sprite: {sounds: [{name: 'Beat', soundId: 'beat'}]}};
-        manager.installPrimitives();
-        manager.timeline.playing = true;
-        manager.timeline.currentTime = 0;
-        manager.startSound = jest.fn();
-
-        const result = manager.runtime._primitives.sound_playattime({
-            SOUND_MENU: 'Beat',
-            T1: 0,
-            T2: Infinity,
-            SPEED: 1,
-            VOLUME: 100
-        }, {target, thread: {peekStack: () => 'ranged-sound'}});
-
-        expect(result).toBeUndefined();
-        expect(manager.startSound).toHaveBeenCalled();
-    });
-
-    test('records frame-based sounds for deterministic export without playing them', () => {
-        const manager = makeTimelineManager();
-        const playSound = jest.fn();
-        const sound = {name: 'Beat'};
-        const target = {
-            id: 'main',
-            soundEffects: {pan: -25, pitch: 120},
-            sprite: {sounds: [sound]},
-            volume: 75
-        };
-        manager.runtime._primitives.sound_play = playSound;
-        manager.timeline.playing = false;
-        manager.timeline.recording = true;
-        manager.timeline.renderFrameIndex = 12;
-
-        manager.playSoundAtFrame({FRAME: 12, SOUND_MENU: 'Beat'}, {
-            target,
-            thread: {peekStack: () => 'play-at-frame'}
-        });
-
-        expect(playSound).not.toHaveBeenCalled();
-        expect(manager.renderingSoundEvents).toEqual([{
-            dedupeKey: 'main:play-at-frame:12',
-            frame: 12,
-            pan: -25,
-            pitch: 120,
-            sound,
-            target,
-            volume: 75
         }]);
     });
 
@@ -1696,16 +1497,6 @@ describe('MovieAssetManager rendering performance', () => {
         expect(manager.timeline.currentTime).toBe(7 / 30);
         expect(clock.projectTimer).not.toHaveBeenCalled();
         expect(clock.projectTimerWithoutOffset).toHaveBeenCalled();
-    });
-
-    test('legacy capture primitive returns undefined and tracks background storage errors', () => {
-        const manager = makeTimelineManager();
-        manager.installPrimitives();
-        const ready = Promise.resolve();
-        manager.addRenderingFrame = jest.fn(() => ({ready}));
-        manager.runWithoutWaiting = jest.fn();
-        expect(manager.runtime._primitives.looks_addrenderingframe()).toBeUndefined();
-        expect(manager.runWithoutWaiting).toHaveBeenCalledWith(ready);
     });
 
     test('offline driver does not capture another frame before the disk write completes', async () => {
@@ -2065,19 +1856,6 @@ describe('MovieAssetManager rendering performance', () => {
         expect(manager.runtime.renderer.updateDrawableDirectionScale).toHaveBeenLastCalledWith(1, 90, [160, 45]);
     });
 
-    test('renders a model scene without putting timeline playback into promise-wait mode', () => {
-        const manager = makeManager();
-        const target = makeTarget();
-        const modelRender = deferred();
-        manager.renderModelToScene = jest.fn(() => modelRender.promise);
-        manager.installPrimitives();
-
-        const renderResult = manager.runtime._primitives.looks_rendermodel({MODEL: 'Cube'}, {target});
-
-        expect(renderResult).toBeUndefined();
-        expect(manager.renderModelToScene).toHaveBeenCalledWith(target, 'Cube');
-    });
-
     test('renders wall geometry with the current Motion position, rotation, and scale', () => {
         const manager = makeManager();
         const target = makeTarget();
@@ -2123,64 +1901,6 @@ describe('MovieAssetManager rendering performance', () => {
             worldZ: 720
         });
         expect(manager.queueModelSceneRender).toHaveBeenCalledWith(target);
-    });
-
-    test('registers building and material primitives', () => {
-        const manager = makeManager();
-        manager.installPrimitives();
-
-        expect(typeof manager.runtime._primitives.looks_renderwall).toBe('function');
-        expect(typeof manager.runtime._primitives.looks_renderfloor).toBe('function');
-        expect(typeof manager.runtime._primitives.looks_renderbox).toBe('function');
-        expect(typeof manager.runtime._primitives.looks_clearmaterial).toBe('function');
-        expect(typeof manager.runtime._primitives.looks_addmaterial).toBe('function');
-        expect(typeof manager.runtime._primitives.looks_setalbedofromcolor).toBe('function');
-        expect(typeof manager.runtime._primitives.looks_setalbedofromtexture).toBe('function');
-        expect(typeof manager.runtime._primitives.looks_setemissionfromcolor).toBe('function');
-        expect(typeof manager.runtime._primitives.looks_setemissionfromtexture).toBe('function');
-        expect(typeof manager.runtime._primitives.looks_setdisplacementmap).toBe('function');
-        expect(typeof manager.runtime._primitives.looks_setnormalmap).toBe('function');
-        expect(typeof manager.runtime._primitives.looks_setroughmap).toBe('function');
-    });
-
-    test('does not put building or texture blocks into VM promise-wait mode', () => {
-        const manager = makeManager();
-        const target = makeTarget();
-        const backgroundRender = Promise.resolve();
-        const backgroundTexture = Promise.resolve();
-        manager.renderBuildingPrimitive = jest.fn(() => backgroundRender);
-        manager.setBuildingMaterialTexture = jest.fn(() => backgroundTexture);
-        manager.runWithoutWaiting = jest.fn();
-        manager.installPrimitives();
-
-        const renderArgs = {MATERIAL: 'brick'};
-        expect(manager.runtime._primitives.looks_renderwall(renderArgs, {target})).toBeUndefined();
-        expect(manager.runtime._primitives.looks_renderfloor(renderArgs, {target})).toBeUndefined();
-        expect(manager.runtime._primitives.looks_renderbox(renderArgs, {target})).toBeUndefined();
-        expect(manager.runtime._primitives.looks_setalbedofromtexture({
-            MATERIAL: 'brick',
-            TEXTURE: 'costume1'
-        }, {target})).toBeUndefined();
-        expect(manager.runtime._primitives.looks_setemissionfromtexture({
-            MATERIAL: 'brick',
-            TEXTURE: 'costume1'
-        }, {target})).toBeUndefined();
-        expect(manager.runtime._primitives.looks_setdisplacementmap({
-            MATERIAL: 'brick',
-            TEXTURE: 'costume1'
-        }, {target})).toBeUndefined();
-        expect(manager.runtime._primitives.looks_setnormalmap({
-            MATERIAL: 'brick',
-            TEXTURE: 'costume1'
-        }, {target})).toBeUndefined();
-        expect(manager.runtime._primitives.looks_setroughmap({
-            MATERIAL: 'brick',
-            TEXTURE: 'costume1'
-        }, {target})).toBeUndefined();
-
-        expect(manager.runWithoutWaiting).toHaveBeenCalledTimes(8);
-        expect(manager.runWithoutWaiting).toHaveBeenCalledWith(backgroundRender);
-        expect(manager.runWithoutWaiting).toHaveBeenCalledWith(backgroundTexture);
     });
 
     test('clears all building materials back to the invalid defaults', () => {
@@ -2343,111 +2063,6 @@ describe('MovieAssetManager rendering performance', () => {
         expect(cloned.sourceObject).toBe(item.sourceObject);
         expect(cloned.transform).toEqual(item.transform);
         expect(cloned.transform).not.toBe(item.transform);
-    });
-
-    test('sets a one-based model animation frame without putting the VM into promise-wait mode', () => {
-        const manager = makeManager();
-        const target = makeTarget();
-        const modelRender = deferred();
-        const state = manager.getTargetState(target);
-        state.requestedMode = 'model';
-        state.modelScene = [{assetId: 'cube'}];
-        manager.queueModelSceneRender = jest.fn(() => modelRender.promise);
-        manager.installPrimitives();
-
-        const renderResult = manager.runtime._primitives.looks_setmodelframeto({FRAME: 18}, {target});
-
-        expect(renderResult).toBeUndefined();
-        expect(state.modelFrame).toBe(18);
-        expect(manager.queueModelSceneRender).toHaveBeenCalledWith(target);
-    });
-
-    test('registers rendering frame primitives and clears the accumulated frames', () => {
-        const manager = makeManager();
-        manager.renderingFrames = [{}];
-        manager.emit = jest.fn();
-        manager.installPrimitives();
-
-        expect(typeof manager.runtime._primitives.looks_addrenderingframe).toBe('function');
-        expect(typeof manager.runtime._primitives.looks_exportrenderingmp4).toBe('function');
-        manager.runtime._primitives.looks_clearrenderingframe();
-
-        expect(manager.renderingFrames).toEqual([]);
-        expect(manager.emit).toHaveBeenCalledWith('renderingFramesChanged', 0);
-    });
-
-    test('does not display an empty scene before a following model render', () => {
-        const manager = makeManager();
-        const target = makeTarget();
-        const clearRender = deferred();
-        manager.clearModelScene = jest.fn(() => clearRender.promise);
-        manager.installPrimitives();
-
-        const clearResult = manager.runtime._primitives.looks_clearscene({}, {target});
-
-        expect(clearResult).toBeUndefined();
-        expect(manager.clearModelScene).toHaveBeenCalledWith(target);
-    });
-
-    test('registers accumulating point and spot lights and clears the authored light scene', () => {
-        const manager = makeManager();
-        manager.runtime.targets = [];
-        manager.installPrimitives();
-
-        const pointResult = manager.runtime._primitives.looks_addpointlight({
-            COLOR: '#ff8040',
-            INTENSITY: 3,
-            RADIUS: 800,
-            SHADOW: 0.25,
-            X: 10,
-            Y: 20,
-            Z: 30
-        });
-        const spotResult = manager.runtime._primitives.looks_addlight({
-            ANGLE: 35,
-            COLOR: '#ffffff',
-            INTENSITY: 2,
-            RADIUS: 1200,
-            SHADOW: 1,
-            X: -10,
-            Y: 40,
-            Z: 100
-        });
-
-        expect(manager.lights).toEqual([
-            expect.objectContaining({
-                color: '#ff8040',
-                shadow: 0.25,
-                type: 'point'
-            }),
-            expect.objectContaining({
-                angle: 35,
-                shadow: 1,
-                type: 'spot'
-            })
-        ]);
-
-        const clearResult = manager.runtime._primitives.looks_clearlight();
-        expect(pointResult).toBeUndefined();
-        expect(spotResult).toBeUndefined();
-        expect(clearResult).toBeUndefined();
-        expect(manager.lights).toEqual([]);
-    });
-
-    test('rerenders only targets currently displaying a 3D model when lights change', () => {
-        const manager = makeManager();
-        const target = makeTarget();
-        const otherTarget = {...makeTarget(), id: 'other'};
-        manager.runtime.targets = [target, otherTarget];
-        manager.getTargetState(target).requestedMode = 'model';
-        manager.getTargetState(target).modelScene = [{assetId: 'cube'}];
-        manager.getTargetState(otherTarget).requestedMode = 'video';
-        manager.queueModelSceneRender = jest.fn();
-
-        manager.clearLights();
-
-        expect(manager.queueModelSceneRender).toHaveBeenCalledTimes(1);
-        expect(manager.queueModelSceneRender).toHaveBeenCalledWith(target);
     });
 
     test('accumulates model snapshots in one sprite scene until clear scene', () => {
@@ -2800,23 +2415,6 @@ describe('MovieAssetManager rendering performance', () => {
         });
         expect(manager.runtime.renderer.updateDrawablePosition).toHaveBeenCalledWith(1, [120, -60]);
         expect(manager.runtime.renderer.updateDrawableDirectionScale).toHaveBeenCalledWith(1, 90, [100, 100]);
-    });
-
-    test('media primitives never put the VM into promise-wait mode', () => {
-        const manager = makeManager();
-        const pending = new Promise(() => {});
-        manager.switchVideo = jest.fn(() => pending);
-        manager.setVideoFrame = jest.fn(() => pending);
-        manager.changeVideoFrame = jest.fn(() => pending);
-        manager.setText = jest.fn(() => pending);
-        manager.installPrimitives();
-        const util = {target: makeTarget()};
-
-        expect(manager.runtime._primitives.looks_switchvideoto({VIDEO: 'clip'}, util)).toBeUndefined();
-        expect(manager.runtime._primitives.looks_setvideoframeto({FRAME: 2}, util)).toBeUndefined();
-        expect(manager.runtime._primitives.looks_changevideoframeby({FRAME: 1}, util)).toBeUndefined();
-        expect(manager.runtime._primitives.looks_settextfont({FONT: 'sans-serif', TEXT: 'hello'}, util))
-            .toBeUndefined();
     });
 
     test('draws and stamps a costume with the complete object transform', () => {
@@ -4133,48 +3731,6 @@ describe('MovieAssetManager rendering performance', () => {
         expect(MovieSourceRenderer.forRenderer(manager.runtime.renderer).model.renderWorldScene.mock.calls[0][0][0].frame)
             .toBe(17);
         expect(manager.runtime.renderer.drawMovieTexture).toHaveBeenCalledTimes(1);
-    });
-
-    test('waits for an exact video frame before a following stamp can run', () => {
-        const manager = makeManager();
-        const target = makeTarget();
-        const videoRender = deferred();
-        manager.renderVideo = jest.fn(() => videoRender.promise);
-        manager.installPrimitives();
-
-        const renderResult = manager.runtime._primitives.looks_rendervideo({
-            FRAME: 18,
-            VIDEO: 'clip'
-        }, {target});
-
-        expect(renderResult).toBe(videoRender.promise);
-        expect(manager.renderVideo).toHaveBeenCalledWith(target, 'clip', 18);
-    });
-
-    test('captures a timeline frame only after video decoding and the following stamp resume', async () => {
-        const manager = makeTimelineManager();
-        const videoRender = deferred();
-        manager.addRenderingFrame = jest.fn();
-        manager.timeline.playing = true;
-        manager.timeline.recording = true;
-        manager.timeline.renderFrameIndex = 0;
-        manager.timeline.renderedThisStep = true;
-        manager.trackBlockingVideoRender(videoRender.promise);
-
-        manager.handleTimelineAfterExecute();
-
-        expect(manager.addRenderingFrame).not.toHaveBeenCalled();
-        expect(manager.timeline.waitingForVideo).toBe(true);
-        expect(manager.timeline.renderFrameIndex).toBe(0);
-
-        videoRender.resolve();
-        await Promise.resolve();
-        manager.handleTimelineBeforeExecute();
-        manager.handleTimelineAfterExecute();
-
-        expect(manager.runtime.startHats).not.toHaveBeenCalled();
-        expect(manager.addRenderingFrame).toHaveBeenCalledTimes(1);
-        expect(manager.timeline.renderFrameIndex).toBe(1);
     });
 
     test.each(['interpreter', 'compiled'])(

@@ -97,7 +97,7 @@ describe.each([true, false])('time sampling blocks (compiler %s)', compiler => {
 
     test('a sound inside a time-sampling block plays once per frame', async () => {
         harness = await createHarness(project([motionBlur(8, [
-            {opcode: 'sound_playattime', inputs: {SOUND_MENU: 'pop', T1: 0, T2: 10, SPEED: 1, VOLUME: 100}},
+            {opcode: 'objects_draw', fields: {SOURCE: 'sound'}, inputs: {ASSET: 'sound:pop', T1: 0, T2: 10, SPEED: 1, VOLUME: 100}},
             drawAtTime
         ])]), {compiler, duration: 1});
         const playRangedSound = jest.spyOn(harness.manager, 'playRangedSound').mockImplementation(() => {});

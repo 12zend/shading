@@ -25,8 +25,6 @@ const createManagerState = () => ({
     modelObjects: new Map(),
     objectImagePlanes: new Map(),
 
-    // null selects the backwards-compatible studio lights; an array is the user-authored light scene.
-    lights: null,
 
     // Camera and projection.
     cameraVersion: 0,
@@ -46,7 +44,6 @@ const createManagerState = () => ({
     lastFrameGraphWarnings: [],
 
     // Renders the current frame waits for.
-    blockingVideoRenders: new Set(),
 
     // Frames and sound events of the last export, and those kept to be reused by the next one.
     previewRendererSize: null,

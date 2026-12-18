@@ -540,10 +540,6 @@ const MovieAssetManagerRenderExportMethods = {
         return result;
     },
 
-    exportRenderingMp4 (target, requestedSound, requestedFramerate) {
-        return this.exportRenderingVideo(target, requestedSound, requestedFramerate, 'mp4');
-    },
-
     async exportRenderingPngSequence () {
         const frames = this.renderingFrames.slice();
         if (!frames.length) throw new Error('Add at least one rendering frame before exporting.');

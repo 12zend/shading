@@ -141,7 +141,7 @@ describe('block time input preview', () => {
     test('knows the time inputs of core blocks, by mode where the block has one', () => {
         const block = (type, fields = {}) => ({type, getFieldValue: name => fields[name]});
 
-        expect(isTimelineTimeInput(block('sound_playattime'), 'T2')).toBe(true);
+        expect(isTimelineTimeInput(block('objects_draw'), 'T2')).toBe(true);
         expect(isTimelineTimeInput(block('operator_easing'), 'T0')).toBe(true);
         expect(isTimelineTimeInput(block('operator_easing'), 'V0')).toBe(false);
         expect(isTimelineTimeInput(block('objects_pass'), 'TIME')).toBe(true);

@@ -64,65 +64,11 @@ const MovieAssetManagerSoundMethods = {
         return Array.isArray(sounds) ? sounds.find(sound => sound && sound.name === name) || null : null;
     },
 
-    playSoundAtFrame (args, util) {
-        // An export records without playing: only `recording` is set while it renders.
-        if (!this.timeline.playing && !this.timeline.recording) return;
-        if (!util || !util.target) return;
-        if (util.thread && util.thread.objectSuppressSound) return;
-        const requestedFrame = Math.max(0, Math.round(toNumber(args && args.FRAME)));
-        const currentFrame = this.timeline.recording ?
-            this.timeline.renderFrameIndex :
-            Math.round(this.timeline.currentTime * this.timeline.framerate);
-        if (currentFrame !== requestedFrame) return;
-
-        const {target} = util;
-        const sound = this.getRenderingSound(target, args && args.SOUND_MENU);
-        if (!sound) return;
-        const key = `${target.id}:${getBlockId(util) || sound.name}:${requestedFrame}`;
-        if (this.playedTimelineSoundBlocks.has(key)) return;
-        this.playedTimelineSoundBlocks.add(key);
-
-        if (this.timeline.recording) {
-            this.recordTargetSound(target, sound, {dedupeKey: key});
-            return;
-        }
-        const playSound = this.runtime._primitives.sound_play;
-        if (typeof playSound === 'function') playSound({SOUND_MENU: sound.name}, util);
-    },
-
     playSoundAtTime (args, util) {
         if (!util || !util.target) return;
         // A motion blur or echo plays sound only while its reference sample is evaluated.
         if (util.thread && util.thread.objectSuppressSound) return;
-        // Projects saved before the ranged sound block used TIME as an offset into the source audio.
-        if (!Object.prototype.hasOwnProperty.call(args || {}, 'T1') &&
-            !Object.prototype.hasOwnProperty.call(args || {}, 'T2')) {
-            this.playLegacySoundAtTime(args, util);
-            return;
-        }
         this.playRangedSound(args, util);
-    },
-
-    playLegacySoundAtTime (args, util) {
-        const {target} = util;
-        if (!this.timeline.playing && !this.timeline.recording && isRenderFrameScript(util)) return;
-
-        const sound = this.getRenderingSound(target, args && args.SOUND_MENU);
-        if (!sound) return;
-        const offset = Math.max(0, toNumber(args && args.TIME));
-        const key = `${target.id}:${getBlockId(util) || `${sound.name}:${offset}`}`;
-
-        // A render-frame script runs again on every frame. Let each block start once per playback or export, so the
-        // sound continues in real time instead of being restarted on every frame.
-        if (this.timeline.playing || this.timeline.recording) {
-            if (this.playedTimelineSoundBlocks.has(key)) return;
-            this.playedTimelineSoundBlocks.add(key);
-        }
-        if (this.timeline.recording) {
-            this.recordTargetSound(target, sound, {dedupeKey: key, offset});
-            return;
-        }
-        this.startSound(target, sound, {...getTargetSoundSettings(target), offset});
     },
 
     // Record a sound that starts on the exported frame and plays to its end with the target's sound effects.

@@ -39,22 +39,25 @@ const shadow = (id, parent, fieldName, value) => ({
     id, parent, opcode: 'shadow', inputs: {}, fields: {[fieldName]: {name: fieldName, value}}, shadow: true
 });
 
-const soundScript = (start, end, {hat = 'event_renderframe', speed = '1', volume = '100'} = {}) => [
+// A layer block (objects_draw) in a script, playing `media` from start to end.
+const soundScript = (start, end, {
+    hat = 'event_renderframe', media = 'sound:Beat', speed = '1', volume = '100'
+} = {}) => [
     {id: 'hat', opcode: hat, parent: null, inputs: {}, fields: {}},
     {
         id: 'play',
-        opcode: 'sound_playattime',
+        opcode: 'objects_draw',
         parent: 'hat',
-        fields: {},
+        fields: {SOURCE: {name: 'SOURCE', value: 'costume'}},
         inputs: {
-            SOUND_MENU: {block: 'menu', shadow: 'menu'},
+            ASSET: {block: 'menu', shadow: 'menu'},
             T1: {block: 'start', shadow: 'start'},
             T2: {block: 'end', shadow: 'end'},
             SPEED: {block: 'speed', shadow: 'speed'},
             VOLUME: {block: 'volume', shadow: 'volume'}
         }
     },
-    shadow('menu', 'play', 'SOUND_MENU', 'Beat'),
+    shadow('menu', 'play', 'ASSET', media),
     shadow('start', 'play', 'NUM', start),
     shadow('end', 'play', 'NUM', end),
     shadow('speed', 'play', 'NUM', speed),
@@ -62,39 +65,22 @@ const soundScript = (start, end, {hat = 'event_renderframe', speed = '1', volume
 ];
 
 describe('timeline volume wave', () => {
-    test('places sound blocks from render-frame scripts on the timeline', () => {
+    test('places layer blocks of render-frame scripts that play a sound on the timeline', () => {
         const vm = {runtime: {targets: [makeTarget(soundScript('1.5', '4', {speed: '2', volume: '50'}))]}};
-        const events = collectSoundEvents(vm, 30);
+        const events = collectSoundEvents(vm);
         expect(events).toHaveLength(1);
         expect(events[0]).toEqual(expect.objectContaining({start: 1.5, end: 4, speed: 2, volume: 0.5}));
-    });
-
-    test('places layer blocks that play a sound, and skips layers that draw a picture', () => {
-        const layerScript = media => {
-            const blocks = soundScript('2', '5', {volume: '80'});
-            blocks[1] = Object.assign({}, blocks[1], {
-                opcode: 'objects_draw',
-                fields: {SOURCE: {name: 'SOURCE', value: 'costume'}},
-                inputs: Object.assign({}, blocks[1].inputs, {ASSET: {block: 'menu', shadow: 'menu'}})
-            });
-            delete blocks[1].inputs.SOUND_MENU;
-            blocks[2] = shadow('menu', 'play', 'ASSET', media);
-            return blocks;
-        };
-        const sound = collectSoundEvents({runtime: {targets: [makeTarget(layerScript('sound:Beat'))]}}, 30);
-        expect(sound).toHaveLength(1);
-        expect(sound[0]).toEqual(expect.objectContaining({start: 2, end: 5, speed: 1, volume: 0.8}));
-        expect(collectSoundEvents({runtime: {targets: [makeTarget(layerScript('costume:Beat'))]}}, 30))
+        expect(collectSoundEvents({runtime: {targets: [makeTarget(soundScript('2', '5', {media: 'costume:Beat'}))]}}))
             .toEqual([]);
     });
 
     test('ignores sound blocks outside render-frame scripts or driven by reporters', () => {
         expect(collectSoundEvents({runtime: {targets: [
             makeTarget(soundScript('1', '2', {hat: 'event_whenflagclicked'}))
-        ]}}, 30)).toEqual([]);
+        ]}})).toEqual([]);
         const reporterBlocks = soundScript('1', '2');
         reporterBlocks[1].inputs.T1 = {block: 'reporter', shadow: 'start'};
-        expect(collectSoundEvents({runtime: {targets: [makeTarget(reporterBlocks)]}}, 30)).toEqual([]);
+        expect(collectSoundEvents({runtime: {targets: [makeTarget(reporterBlocks)]}})).toEqual([]);
     });
 
     test('mixes sounds by start, end, speed and volume', () => {

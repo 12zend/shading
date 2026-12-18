@@ -51,7 +51,7 @@ VM ごとに 1 個の `MovieAssetManager` を持つ。主な責務は次のと�
 - タイムライン、再生・停止・シーク、キーフレーム
 - ビデオ、コスチュームグループ、モデル、フォントの資産管理
 - ターゲットごとの Objects 描画状態
-- カメラ、ライト、モデルシーン、建築プリミティブ
+- カメラ、モデルシーン
 - frame graph の収集・直列実行
 - Movie frame transaction
 - 音声イベントとレンダリングフレームの収集
@@ -103,7 +103,7 @@ VM ごとに 1 個の `MovieAssetManager` を持つ。主な責務は次のと�
 | Variables | `data` | Scratch の変数・リスト |
 | My Blocks | `procedures` | Scratch の通常のカスタムブロック |
 
-標準の `looks` カテゴリは現在の Movie ツールボックスでは表示しない。古い opcode の読み込み処理は別途維持する。`Pen` は削除し、消去と現在のスプライトの描画をレイヤーカテゴリーへ移した。`My Blocks Scene` と `My Blocks Shader` は削除され、Custom Shader（PenFX の `Import shader`）がメインとなる。
+標準の `looks` カテゴリは現在の Movie ツールボックスでは表示しない。Movie が追加していた `looks_*` ブロックは削除した（[11](#11-削除した旧ブロック)）。`Pen` は削除し、消去と現在のスプライトの描画をレイヤーカテゴリーへ移した。`My Blocks Scene` と `My Blocks Shader` は削除され、Custom Shader（PenFX の `Import shader`）がメインとなる。
 
 ### 3.2 Objects
 
@@ -183,9 +183,9 @@ VM ごとに 1 個の `MovieAssetManager` を持つ。主な責務は次のと�
 
 ### 3.4 音声
 
-Sound カテゴリは表示しない。音声は `objects_draw`（`layer`）のメディアメニューで選び（`sound:名前`）、その時間範囲・`SPEED`・`VOLUME` で再生する。選択中は位置・回転・スケール・サイズ・幅・高さの入力を隠す。primitive は描画せずに `sound_playattime` と同じ経路（`playSoundAtTime`）で再生し、`undefined` を返す。`sound_playattime` は表示しないが、旧プロジェクトのロード・実行用に登録を残す。音声の時間範囲はタイムライン時刻で判定し、`objects_localTime` などのローカル時間は適用しない。タイムラインの音量波形は、`render frame` スクリプト内の音声レイヤーと `sound_playattime` から求める。
+Sound カテゴリは表示しない。音声は `objects_draw`（`layer`）のメディアメニューで選び（`sound:名前`）、その時間範囲・`SPEED`・`VOLUME` で再生する。選択中は位置・回転・スケール・サイズ・幅・高さの入力を隠す。primitive は描画せずに `playSoundAtTime` で再生し、`undefined` を返す。音声の時間範囲はタイムライン時刻で判定し、`objects_localTime` などのローカル時間は適用しない。タイムラインの音量波形は、`render frame` スクリプト内の音声レイヤーから求める。
 
-再生規則（`sound_playattime` と音声レイヤーで共通）は次のとおり。
+再生規則は次のとおり。
 
 - `T1`、`T2` はタイムライン上の開始・終了時刻。
 - `SPEED` は正数以外を `1` に補正する。
@@ -375,21 +375,19 @@ PenFX は `penfx` extension として登録され、ツールボックス上で�
 
 frame graph は Scene、Draw、Group、Composite、Transform ノードで構成される。連続する scene mutation は対象と camera version が同じ場合にバッチ化する。flush は非同期で直列実行され、古い世代の描画結果は世代番号で無効化できる。
 
-スプライト自身の描画（`pen_stamp`、`objects_drawSprite`）と `looks_renderwall`・`looks_rendermodel` などの 3D 描画は、ブロックを実行した時点のスプライトの位置・回転・スケール・サイズ・コスチューム・テキスト・画像効果で描く。その frame でスクリプトが変更していない値は、描画時点の値を使う。
+スプライト自身の描画（`pen_stamp`、`objects_drawSprite`）と `objects_draw` の 3D 描画は、ブロックを実行した時点のスプライトの位置・回転・スケール・サイズ・コスチューム・テキスト・画像効果で描く。その frame でスクリプトが変更していない値は、描画時点の値を使う。
 
 ### 6.2 VM tick の契約
 
 - 新規または変更する Movie command block は、Scratch VM に Promise を返さない。
 - 非同期処理は `MovieAssetManager.runWithoutWaiting` で開始する。
-- 非同期処理の完了待ちは VM のブロック待ちではなく、タイムラインの内部状態 (`pending visual render`、`blocking video render`、frame graph promise など) で管理する。
+- 非同期処理の完了待ちは VM のブロック待ちではなく、タイムラインの内部状態 (`pending visual render`、frame graph promise など) で管理する。
 - `erase all`、render block、`stamp` の間に VM yield を入れない。
 - 描画、マテリアル登録、テクスチャ設定はループ内で呼ばれても中間状態を表示しない。
 - `add material` は同名既存リソースを毎回初期化せず、冪等に扱う。
 - デコード済み資産キャッシュと scene/material state は分離する。再適用時にフォールバック画像を一瞬表示しない。
 - frame reset は `BEFORE_EXECUTE` / `AFTER_EXECUTE` hook から直接 `pen_clear` を呼ばず、同じ render-frame transaction の中で行う。
 - renderer の global `draw` 抑制でタイミング問題を隠さない。
-
-`looks_rendervideo` の exact-frame primitive は、旧プロジェクトが直後の `stamp` で要求 frame を消費できるよう、内部で blocking video render として追跡する既存互換例外である。新規 command block の一般的な待機方式ではない。
 
 ### 6.3 Movie frame transaction
 
@@ -400,7 +398,7 @@ frame graph は Scene、Draw、Group、Composite、Transform ノードで構成�
 - そのため、frame の途中で透明な空画面が露出したり、`erase all` 後の空白 frame が flicker したりしない。
 - 停止、シーク、エラー、世代変更時は transaction を commit せず cancel する。
 
-## 7. 3D、モデル、ライト
+## 7. 3D とモデル
 
 ### 7.1 現行ユーザー経路
 
@@ -426,10 +424,7 @@ frame graph は Scene、Draw、Group、Composite、Transform ノードで構成�
 
 - ステージ既定サイズは 480×360。
 - 既定 focal length はステージ幅を基準に計算する。
-- `lights === null` は後方互換の studio light を選択する。
-- ユーザーがライトを 1 つ追加すると authored light scene へ切り替わり、その後はライトを累積する。
-- `looks_clearlight` は authored light scene を空にする。
-- 点光源の shadow map は 256、スポット光源は 512、遠方距離は 10000 を基本とする。
+- ライトは既定の studio light だけを使う。ライトを追加するブロックはない。
 
 ## 8. メディア資産
 
@@ -522,7 +517,7 @@ UI からの `renderAndExportTimeline` は UI 用の非同期 API であり、Sc
 }
 ```
 
-`features` は検出された機能をソートして保存する。候補は `movie-blocks`、`pen-fx`、`my-blocks-scene`、`3d-engine`、`graphic-effects`、`video-assets`、`costume-groups`、`model-assets`、`timeline`、`pen-fx-shaders`、`simulation`。
+`features` は検出された機能をソートして保存する。候補は `movie-blocks`、`pen-fx`、`my-blocks-scene`、`3d-engine`、`video-assets`、`costume-groups`、`model-assets`、`timeline`、`pen-fx-shaders`、`simulation`。
 `simulation_` で始まる opcode があれば `simulation` と `movie-blocks` を付ける。`objects_localTime`、`objects_motionBlur`、
 `objects_echo` は `movie-blocks` に含める。シミュレーションのキャッシュは保存しない。
 
@@ -540,41 +535,20 @@ MovieAssetManager が扱う主要な project JSON key は次のとおり。
 
 保存時の feature marker は block opcode と asset key から毎回検出し直す。
 
-## 11. 互換性専用の非表示ブロック
+## 11. 削除した旧ブロック
 
-この節の opcode は、現在のツールボックスに表示する機能ではない。`getInfo()`、primitive、compiler compatibility、project format の検出に残っている場合があっても、現行機能として新規利用することを前提にしない。
+旧プロジェクト専用に登録を残していた次のブロックは削除した。これらを含むファイルは開けるが、ブロックは何もしない。
 
-### 11.1 Objects の非表示ブロック
-
-#### パレットから外したライト
-
-| Opcode | 役割 |
-| --- | --- |
-| `looks_clearlight` | ユーザー定義ライトを全消去。opcode は旧 ID のまま |
-| `looks_addpointlight` | 点光源を追加。opcode は旧 ID のまま |
-| `looks_addlight` | スポット光源を追加。opcode は旧 ID のまま |
-
-パレットから外していた旧 Objects ブロック（`objects_timelineTime`、`objects_animate` などの時間・アニメーション・
-カーブ・インスタンスのレポーター、`objects_group`、`objects_matte`、render pass、`objects_repeat`、
-`objects_timeOffset`〜`objects_timeRemap` の時間制御）は削除した。時間スコープに旧ブロック専用の区別（legacy）は
-ない。
-
-### 11.2 旧 Movie Looks／Sound opcode
-
-標準 Looks カテゴリを表示しないため、次の Movie opcode は旧プロジェクトのロード・実行用である。
-
-- `looks_switchvideoto`、`looks_setvideoframeto`、`looks_changevideoframeby`
-- `looks_settextfont`
-- `looks_clearscene`、`looks_clearmaterial`、`looks_addmaterial`
-- `looks_setalbedofromcolor`、`looks_setalbedofromtexture`
-- `looks_setemissionfromcolor`、`looks_setemissionfromtexture`
-- `looks_setdisplacementmap`、`looks_setnormalmap`、`looks_setroughmap`
-- `looks_setmodelframeto`、`looks_rendermodel`、`looks_renderwall`、`looks_renderfloor`、`looks_renderbox`
-- `looks_switchmodelto`
-- `looks_addrenderingframe`、`looks_clearrenderingframe`、`looks_exportrenderingmp4`
-- `sound_playatframe`、`sound_playattime`
-
-`looks_rendervideo` は旧 exact-frame 描画のために残り、直後の stamp が正しい video frame を消費できるよう内部で blocking render として扱う。
+- Objects: パレットから外していた時間・アニメーション・カーブ・インスタンスのレポーター（`objects_timelineTime`、
+  `objects_animate` など）、`objects_group`、`objects_matte`、render pass、`objects_repeat`、`objects_timeOffset`〜
+  `objects_timeRemap` の時間制御。時間スコープに旧ブロック専用の区別（legacy）はない。
+- ライト: `looks_clearlight`、`looks_addpointlight`、`looks_addlight`。
+- Movie が追加した Looks: ビデオ（`looks_rendervideo`、`looks_switchvideoto` など）、`looks_settextfont`、
+  モデルとシーン（`looks_rendermodel`、`looks_clearscene` など）、建築プリミティブとマテリアル（`looks_renderwall`、
+  `looks_addmaterial` など）、レンダリングフレーム（`looks_addrenderingframe`、`looks_exportrenderingmp4` など）。
+- 画像効果の Looks ブロック（`looks_bloom`、`looks_rgbshift`、`looks_setwidthto` など）。`looks_seteffectto` の効果に足していた
+  `GAUSSIANBLUR` などの値も、Movie ファイルの印として数えなくなった。
+- Sound: `sound_playatframe`、`sound_playattime`。
 
 ## 12. 実装上のエラーと状態管理
 

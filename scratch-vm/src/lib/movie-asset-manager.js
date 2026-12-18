@@ -52,7 +52,6 @@ class MovieAssetManager extends EventEmitter {
             reuseFrames: true,
             sound: '',
             waitingForFrame: false,
-            waitingForVideo: false,
             width: stageWidth
         };
         this.camera = this.createStageCamera();

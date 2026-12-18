@@ -1,9 +1,7 @@
 import * as twgl from 'twgl.js';
-import compatBlocks from '../compiler/compat-blocks';
 
 import spriteVertexShader from '!raw-loader!./graphic-effects.vert';
 import spriteFragmentShader from '!raw-loader!./graphic-effects.frag';
-import {ADVANCED_GRAPHIC_BLOCKS} from './project-format';
 
 const EFFECT_NAMES = [
     'gaussianblur',
@@ -26,7 +24,6 @@ const number = value => {
     const result = Number(value);
     return Number.isFinite(result) ? result : 0;
 };
-const radians = value => number(value) * Math.PI / 180;
 const vector = (value, length) => (
     Array.isArray(value) ? value.slice(0, length) : new Array(length).fill(0)
 );
@@ -275,26 +272,6 @@ class GraphicEffectsManager {
         this.runtime.on('targetWasCreated', this.handleTargetCreated);
         this.runtime.on('targetWasRemoved', this.handleTargetRemoved);
         this.runtime.targets.forEach(target => this.patchTarget(target));
-        this.installPrimitives();
-    }
-
-    installPrimitives () {
-        const primitives = this.runtime._primitives;
-        primitives.looks_setwidthto = (args, util) => this.setScale(util.target, 'width', args.WIDTH);
-        primitives.looks_setheightto = (args, util) => this.setScale(util.target, 'height', args.HEIGHT);
-        primitives.looks_turbulentdisplace = (args, util) => this.turbulentDisplace(util.target, args);
-        primitives.looks_posterize = (args, util) => this.posterize(util.target, args.VALUE);
-        primitives.looks_rgbshift = (args, util) => this.rgbShift(util.target, args);
-        primitives.looks_edgedetection = (args, util) => this.edgeDetection(util.target, args.VALUE);
-        primitives.looks_circularripple = (args, util) => this.circularRipple(util.target, args);
-        primitives.looks_pixelstretch = (args, util) => this.pixelStretch(util.target, args);
-        primitives.looks_bloom = (args, util) => this.bloom(util.target, args);
-        primitives.looks_displacementmap = (args, util) => this.displacementMap(util.target, args);
-        primitives.looks_effectweight = (args, util) => this.effectWeight(util.target, args.COSTUME);
-
-        for (const opcode of ADVANCED_GRAPHIC_BLOCKS) {
-            if (!compatBlocks.stacked.includes(opcode)) compatBlocks.stacked.push(opcode);
-        }
     }
 
     handleTargetCreated (target, sourceTarget) {
@@ -389,17 +366,6 @@ class GraphicEffectsManager {
         return skin ? skin.getTexture([100, 100]) : null;
     }
 
-    getTargetState (target) {
-        let state = this.targetStates.get(target.id);
-        if (!state) {
-            // Targets normally receive a state when patched, but an effect opcode can run before
-            // patchTarget fires (for example during deserialization). Recover instead of crashing.
-            state = defaultTargetState();
-            this.targetStates.set(target.id, state);
-        }
-        return state;
-    }
-
     restoreExtraUniforms (target) {
         const state = this.targetStates.get(target.id);
         if (!state) return;
@@ -430,90 +396,6 @@ class GraphicEffectsManager {
             this.runtime.requestRedraw();
         }
         this.runtime.requestTargetsUpdate(target);
-    }
-
-    turbulentDisplace (target, args) {
-        const amount = clamp(number(args.AMOUNT), -100, 100);
-        const value = [
-            amount,
-            clamp(Math.abs(number(args.SIZE)), 1, 1000),
-            clamp(Math.round(Math.abs(number(args.COMPLEXITY))), 1, 5),
-            radians(args.EVOLUTION)
-        ];
-        target.setEffect('turbulentdisplace', amount === 0 ? 0 : value);
-    }
-
-    posterize (target, value) {
-        const levels = number(value);
-        target.setEffect('posterize', levels === 0 ? 0 : levels);
-    }
-
-    rgbShift (target, args) {
-        const amount = clamp(number(args.VALUE), -100, 100);
-        const colorCodes = {RG: 0, GB: 1, BR: 2};
-        const state = this.getTargetState(target);
-        state.rgbShiftColor = colorCodes[args.COLOR] || 0;
-        this.updateExtraUniforms(target, {u_rgbShiftColor: state.rgbShiftColor});
-        target.setEffect('rgbshift', amount === 0 ? 0 : [amount, radians(args.DIR)]);
-    }
-
-    edgeDetection (target, value) {
-        const amount = number(value);
-        target.setEffect('edgedetection', amount === 0 ? 0 : amount);
-    }
-
-    circularRipple (target, args) {
-        const amount = clamp(number(args.VALUE), -100, 100);
-        target.setEffect('circularripple', amount === 0 ? 0 : [
-            clamp(Math.abs(number(args.FREQUENCY)), 0, 100),
-            amount,
-            radians(args.OFFSET)
-        ]);
-    }
-
-    pixelStretch (target, args) {
-        const offset = clamp(number(args.OFFSET), -200, 200);
-        const state = this.getTargetState(target);
-        state.pixelStretchB = [
-            clamp(number(args.X) / 100, -2, 2),
-            clamp(number(args.Y) / 100, -2, 2),
-            radians(args.ANGLE),
-            0
-        ];
-        this.updateExtraUniforms(target, {u_pixelStretchB: state.pixelStretchB});
-        target.setEffect('pixelstretch', offset === 0 ? 0 : [
-            offset,
-            clamp(Math.abs(number(args.SMOOTHNESS)) / 100, 0, 1),
-            clamp(Math.abs(number(args.FALLOFF)) / 100, 0, 4),
-            clamp(Math.abs(number(args.RADIUS)) / 100, 0.001, 4)
-        ]);
-    }
-
-    bloom (target, args) {
-        const value = clamp(number(args.VALUE), -400, 400);
-        target.setEffect('bloom', value === 0 ? 0 : [
-            clamp(number(args.THRESHOLD) / 100, 0, 1),
-            clamp(Math.abs(number(args.BLUR)), 0, 64),
-            value / 100
-        ]);
-    }
-
-    displacementMap (target, args) {
-        const typeCodes = {x: 0, y: 1, size: 2, dir: 3};
-        const value = clamp(number(args.VALUE), -360, 360);
-        const state = this.getTargetState(target);
-        state.displacementCostume = String(args.COSTUME);
-        const texture = this.getCostumeTexture(target, args.COSTUME);
-        this.updateExtraUniforms(target, {u_displacementMap: texture});
-        target.setEffect('displacementmap', !texture || value === 0 ? 0 : [typeCodes[args.TYPE] || 0, value]);
-    }
-
-    effectWeight (target, requestedCostume) {
-        const state = this.getTargetState(target);
-        state.effectWeightCostume = String(requestedCostume);
-        const texture = this.getCostumeTexture(target, requestedCostume);
-        this.updateExtraUniforms(target, {u_effectWeight: texture});
-        target.setEffect('effectweight', texture ? 1 : 0);
     }
 }
 

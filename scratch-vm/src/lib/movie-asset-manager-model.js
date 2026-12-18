@@ -340,7 +340,6 @@ const MovieAssetManagerModelMethods = {
     renderModelSceneItems (target, items, camera, penOnly) {
         const state = this.getTargetState(target);
         const renderArguments = [items, camera, this.getStageSize(), BITMAP_RESOLUTION];
-        if (Array.isArray(this.lights)) renderArguments.push(this.lights);
         const entry = this.runtime.renderer.renderMovieSource({
             kind: 'model',
             arguments: renderArguments,

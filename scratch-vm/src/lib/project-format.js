@@ -12,30 +12,6 @@ const SHADING_PROJECT_VERSION = '1.18.0';
 const MOVIE_ASSET_BLOCKS = [
     'event_initialize',
     'event_renderframe',
-    'looks_addrenderingframe',
-    'looks_changevideoframeby',
-    'looks_clearmaterial',
-    'looks_clearscene',
-    'looks_clearrenderingframe',
-    'looks_exportrenderingmp4',
-    'looks_addmaterial',
-    'looks_renderbox',
-    'looks_renderfloor',
-    'looks_rendermodel',
-    'looks_renderwall',
-    'looks_rendervideo',
-    'looks_setalbedofromcolor',
-    'looks_setalbedofromtexture',
-    'looks_setdisplacementmap',
-    'looks_setemissionfromcolor',
-    'looks_setemissionfromtexture',
-    'looks_setnormalmap',
-    'looks_setroughmap',
-    'looks_setmodelframeto',
-    'looks_settextfont',
-    'looks_setvideoframeto',
-    'looks_switchmodelto',
-    'looks_switchvideoto',
     'objects_bake',
     'objects_composite',
     'objects_draw',
@@ -51,9 +27,7 @@ const MOVIE_ASSET_BLOCKS = [
     'objects_grouping',
     'objects_scene',
     'objects_timeWithin',
-    'objects_transform',
-    'sound_playatframe',
-    'sound_playattime'
+    'objects_transform'
 ];
 
 const MOVIE_OPERATOR_BLOCKS = [
@@ -69,12 +43,6 @@ const MOVIE_TIMER_BLOCKS = [
 ];
 
 const MOVIE_3D_BLOCKS = [
-    'looks_addlight',
-    'looks_addpointlight',
-    'looks_clearlight',
-    'looks_renderbox',
-    'looks_renderfloor',
-    'looks_renderwall',
     'motion_changecamerarotationby',
     'motion_changecameraxby',
     'motion_changecamerayby',
@@ -118,32 +86,8 @@ const MOVIE_3D_REPORTER_BLOCKS = [
     'motion_zposition'
 ];
 
-const ADVANCED_GRAPHIC_BLOCKS = [
-    'looks_bloom',
-    'looks_circularripple',
-    'looks_displacementmap',
-    'looks_edgedetection',
-    'looks_effectweight',
-    'looks_pixelstretch',
-    'looks_posterize',
-    'looks_rgbshift',
-    'looks_setheightto',
-    'looks_setwidthto',
-    'looks_turbulentdisplace'
-];
-
 const MOVIE_MENU_BLOCKS = [
-    'looks_font',
-    'looks_model',
-    'looks_video',
     'objects_menu_media'
-];
-
-const ADVANCED_GRAPHIC_EFFECTS = [
-    'gaussianblur',
-    'lensblur',
-    'radialblur',
-    'directionalblur'
 ];
 
 const MOVIE_BLOCK_SET = new Set(MOVIE_ASSET_BLOCKS.concat(
@@ -153,8 +97,6 @@ const MOVIE_BLOCK_SET = new Set(MOVIE_ASSET_BLOCKS.concat(
     MOVIE_OPERATOR_BLOCKS,
     MOVIE_TIMER_BLOCKS
 ));
-const ADVANCED_GRAPHIC_BLOCK_SET = new Set(ADVANCED_GRAPHIC_BLOCKS);
-const ADVANCED_GRAPHIC_EFFECT_SET = new Set(ADVANCED_GRAPHIC_EFFECTS);
 
 const hasPrefix = (opcode, prefix) => typeof opcode === 'string' && opcode.startsWith(prefix);
 
@@ -165,16 +107,9 @@ const isMovieCommandOpcode = opcode => MOVIE_BLOCK_SET.has(opcode) || hasPrefix(
 
 const isMovieBlockOpcode = opcode => (
     isMovieCommandOpcode(opcode) ||
-    ADVANCED_GRAPHIC_BLOCK_SET.has(opcode) ||
     isSimulationOpcode(opcode) ||
     hasPrefix(opcode, 'penfx_')
 );
-
-const getFieldValue = field => {
-    if (Array.isArray(field)) return field[0];
-    if (field && typeof field === 'object') return field.value;
-    return field;
-};
 
 const addBlockFeatures = (features, block) => {
     if (!block || typeof block !== 'object' || Array.isArray(block)) return;
@@ -186,14 +121,6 @@ const addBlockFeatures = (features, block) => {
     if (hasPrefix(block.opcode, 'penfx_')) features.add('pen-fx');
     if (MOVIE_3D_BLOCKS.includes(block.opcode) || MOVIE_3D_REPORTER_BLOCKS.includes(block.opcode)) {
         features.add('3d-engine');
-    }
-    if (ADVANCED_GRAPHIC_BLOCK_SET.has(block.opcode)) features.add('graphic-effects');
-
-    if (block.opcode === 'looks_changeeffectby' || block.opcode === 'looks_seteffectto') {
-        const effect = getFieldValue(block.fields && block.fields.EFFECT);
-        if (ADVANCED_GRAPHIC_EFFECT_SET.has(String(effect).toLowerCase())) {
-            features.add('graphic-effects');
-        }
     }
 };
 
@@ -312,8 +239,6 @@ const assertSupportedProjectFormat = projectJSON => {
 };
 
 export {
-    ADVANCED_GRAPHIC_BLOCKS,
-    ADVANCED_GRAPHIC_EFFECTS,
     MOVIE_3D_BLOCKS,
     MOVIE_3D_REPORTER_BLOCKS,
     MOVIE_ASSET_BLOCKS,

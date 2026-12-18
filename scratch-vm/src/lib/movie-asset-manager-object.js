@@ -423,7 +423,6 @@ const MovieAssetManagerObjectMethods = {
                 this.getStageSize(),
                 resolution
             ];
-            if (Array.isArray(this.lights)) renderArguments.push(this.lights);
             state.objectSource = this.runtime.renderer.prepareMovieSource({
                 kind: 'model', arguments: renderArguments, owner: target.id, resolution
             });
@@ -865,7 +864,7 @@ const MovieAssetManagerObjectMethods = {
                         animationName: model.activeMotion,
                         frame: state.modelFrame,
                         transform: this.getObjectSceneTransform(target, configuration)
-                    }], camera, this.getStageSize(), BITMAP_RESOLUTION, this.lights]});
+                    }], camera, this.getStageSize(), BITMAP_RESOLUTION]});
             };
             const record = this.modelObjects.get(model.assetId);
             if (record && record.object) return prepare(record.object);

@@ -71,7 +71,6 @@ const MovieAssetManagerSerializationMethods = {
         const originalDeserializeProject = this.vm.deserializeProject.bind(this.vm);
         this.vm.deserializeProject = async (projectJSON, zip) => {
             this.clearRenderingFrames();
-            this.lights = null;
             this.disposeBuildings();
             const videoPromise = this.deserializeVideos(projectJSON[VIDEO_PROJECT_KEY], zip);
             const costumeGroups = this.deserializeCostumeGroups(projectJSON[COSTUME_GROUP_PROJECT_KEY]);

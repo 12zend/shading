@@ -19,7 +19,6 @@ const TIMELINE_TIME_INPUTS = {
     objects_timeWithin: TIME_RANGE,
     objects_pass: ['TIME'],
     objects_localTime: block => LOCAL_TIME_INPUTS[block.getFieldValue('MODE')] || [],
-    sound_playattime: TIME_RANGE,
     operator_easing: ['T0', 'T1']
 };
 

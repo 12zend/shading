@@ -25,12 +25,11 @@ const projectJSON = {
                 y: 20
             },
             command: {
-                opcode: 'looks_settextfont',
+                opcode: 'sensing_settimeroffsetto',
                 next: null,
                 parent: 'initialize',
                 inputs: {
-                    FONT: [1, [10, 'Movie Sans']],
-                    TEXT: [1, [10, 'hello']]
+                    OFFSET: [1, [4, '2']]
                 },
                 fields: {},
                 shadow: false,
@@ -84,7 +83,7 @@ describe('Movie project save and load', () => {
 
         expect(savedJSON.mb3).toEqual({version: 1, features: ['movie-blocks', 'timeline']});
         const savedBlock = Object.values(savedJSON.targets[0].blocks)
-            .find(item => item.opcode === 'looks_settextfont');
+            .find(item => item.opcode === 'sensing_settimeroffsetto');
         expect(savedBlock).toBeDefined();
         expect(Object.values(savedJSON.targets[0].blocks)
             .some(item => item.opcode === 'event_initialize')).toBe(true);
@@ -94,9 +93,8 @@ describe('Movie project save and load', () => {
         await reloadedVM.loadProject(archive);
 
         const loadedBlock = Object.values(reloadedVM.runtime.targets[0].blocks._blocks)
-            .find(item => item.opcode === 'looks_settextfont');
-        expect(loadedBlock.opcode).toBe('looks_settextfont');
+            .find(item => item.opcode === 'sensing_settimeroffsetto');
+        expect(loadedBlock.opcode).toBe('sensing_settimeroffsetto');
         expect(reloadedVM.runtime.getIsHat('event_initialize')).toBe(true);
-        expect(reloadedVM.runtime._primitives.looks_settextfont).toEqual(expect.any(Function));
     });
 });

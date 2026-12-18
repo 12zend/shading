@@ -4,7 +4,6 @@ import LazyScratchBlocks from './tw-lazy-scratch-blocks';
 import installBlockNumberScrubbing from './block-number-scrubbing';
 import {installBlockTimeInputPreview} from './block-time-input-preview';
 import installObjectBlockDefinitions from './object-blocks-ui';
-import {getTextFontOptions} from './object-media';
 import installListBlocks from '../../scratch-vm/src/lib/list-blocks';
 import {localize} from '../../scratch-vm/src/lib/movie-block-l10n';
 
@@ -107,35 +106,11 @@ export default function (vm, locale = 'en') {
         return menu;
     };
 
-    // Kept for the hidden legacy MP4 export block so older projects remain editable.
-    const renderingSoundsMenu = function () {
-        if (vm.editingTarget && vm.editingTarget.sprite.sounds.length > 0) {
-            return vm.editingTarget.sprite.sounds.map(sound => [sound.name, sound.name]);
-        }
-        return [['', '']];
-    };
-
     const costumesMenu = function () {
         if (vm.editingTarget && vm.editingTarget.getCostumes().length > 0) {
             return vm.editingTarget.getCostumes().map(costume => [costume.name, costume.name]);
         }
         return [['', '']];
-    };
-
-    const videosMenu = function () {
-        const manager = vm.runtime.movieAssetManager;
-        const videos = manager && vm.editingTarget ? manager.getVideos(vm.editingTarget) : [];
-        return videos.length ? videos.map(video => [video.name, video.name]) : [['', '']];
-    };
-
-    const modelsMenu = function () {
-        const manager = vm.runtime.movieAssetManager;
-        const models = manager && vm.editingTarget ? manager.getModels(vm.editingTarget) : [];
-        return models.length ? models.map(model => [model.name, model.name]) : [['', '']];
-    };
-
-    const fontsMenu = function () {
-        return getTextFontOptions(vm).map(font => [font.name, font.value]);
     };
 
     const backdropsMenu = function () {
@@ -199,7 +174,7 @@ export default function (vm, locale = 'en') {
 
     const eventColors = ScratchBlocks.Colours.event;
 
-    installMovieBlockDefinitions(ScratchBlocks, translate, {sounds: renderingSoundsMenu});
+    installMovieBlockDefinitions(ScratchBlocks, translate);
     installLegacyDrawingBlocks(ScratchBlocks, translate);
 
     ScratchBlocks.Blocks.sound_sounds_menu.init = function () {
@@ -210,27 +185,6 @@ export default function (vm, locale = 'en') {
     ScratchBlocks.Blocks.looks_costume.init = function () {
         const json = jsonForMenuBlock('COSTUME', costumesMenu, looksColors, []);
         this.jsonInit(json);
-    };
-
-    ScratchBlocks.Blocks.looks_video = {
-        init: function () {
-            const json = jsonForMenuBlock('VIDEO', videosMenu, looksColors, []);
-            this.jsonInit(json);
-        }
-    };
-
-    ScratchBlocks.Blocks.looks_model = {
-        init: function () {
-            const json = jsonForMenuBlock('MODEL', modelsMenu, looksColors, []);
-            this.jsonInit(json);
-        }
-    };
-
-    ScratchBlocks.Blocks.looks_font = {
-        init: function () {
-            const json = jsonForMenuBlock('FONT', fontsMenu, looksColors, []);
-            this.jsonInit(json);
-        }
     };
 
     ScratchBlocks.Blocks.looks_backdrops.init = function () {
