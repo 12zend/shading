@@ -13,13 +13,16 @@ class BlockContributions {
     constructor (extensionId, categoryName) {
         this.extensionId = extensionId;
         this.categoryName = categoryName;
-        // Contributions by runtime, then by id.
-        this.byRuntime = new WeakMap();
     }
 
+    // Contributions by id. They live on the runtime, not in this module: the editor bundles scratch-vm twice (once
+    // through the node_modules/scratch-vm link, once by relative path), and the plugin manager and the VM must see
+    // the same contributions.
     _get (runtime) {
-        if (!this.byRuntime.has(runtime)) this.byRuntime.set(runtime, new Map());
-        return this.byRuntime.get(runtime);
+        if (!(runtime.shadingBlockContributions instanceof Map)) runtime.shadingBlockContributions = new Map();
+        const byCategory = runtime.shadingBlockContributions;
+        if (!byCategory.has(this.extensionId)) byCategory.set(this.extensionId, new Map());
+        return byCategory.get(this.extensionId);
     }
 
     _find (runtime, opcode) {
