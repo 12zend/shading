@@ -506,14 +506,13 @@ UI からの `renderAndExportTimeline` は UI 用の非同期 API であり、Sc
 
 | 用途 | 拡張子／marker |
 | --- | --- |
-| Movie/Shading プロジェクト | `.shade`、内部 marker `mb3` |
-| 互換 Movie 拡張子 | `.mb3` |
-| 通常 Scratch プロジェクト | `.sb3` |
-| 読み込み互換 | `.sb2`、`.sb` |
+| Shading プロジェクト | `.shade`、形式 version `shading.version`、機能 marker `mb3` |
+| 開けないファイル | `.sb3`、`.sb2`、`.sb`、`.mb3`、`shading.version` のないファイル |
 
-Movie 機能が検出された runtime は保存時に `.shade` を選択する。Movie feature がない通常プロジェクトは `.sb3` を選択する。
+`shading.version` のないファイル（`mb3` marker だけの旧ファイルを含む）は `.shade` として扱わず、読み込む前に拒否する。
+互換性は保たないので、旧版で保存したファイルの移行処理はない。
 
-Movie プロジェクトの marker は次の形で保存する。
+保存するプロジェクトは常に `.shade` で、`shading.version` を書く。Movie 機能が検出されたときだけ `mb3` marker を次の形で保存する。
 
 ```json
 {
@@ -540,7 +539,7 @@ MovieAssetManager が扱う主要な project JSON key は次のとおり。
 - `movieTimeline`
 - `penFXShaders`
 
-プロジェクト読み込み時は marker だけに依存せず、block opcode と asset key から Movie feature を再検出できる。これにより marker がない旧ファイルも Movie プロジェクトとして扱える。
+保存時の feature marker は block opcode と asset key から毎回検出し直す。
 
 ## 11. 互換性専用の非表示ブロック
 

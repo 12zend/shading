@@ -182,12 +182,12 @@ describe('.shade project files', () => {
         expect(global.localStorage.getItem('tw:theme')).toBe('{}');
     });
 
-    test('opens .shade files saved before the version was written', async () => {
+    test('refuses files without a written .shade version', async () => {
         global.localStorage = new MemoryStorage();
         const vm = createVM();
-        await vm.loadProject(Object.assign(stageProject(), {mb3: {version: 1, features: ['timeline']}}));
 
-        expect(vm.runtime.targets).toHaveLength(1);
+        await expect(vm.loadProject(Object.assign(stageProject(), {mb3: {version: 1, features: ['timeline']}})))
+            .rejects.toMatchObject({reason: 'legacy-format'});
     });
 
     test('refuses Scratch projects and keeps the open project', async () => {

@@ -1,13 +1,11 @@
 const MOVIE_PROJECT_EXTENSION = 'shade';
 const MOVIE_PROJECT_FORMAT_KEY = 'mb3';
 const MOVIE_PROJECT_FORMAT_VERSION = 1;
-// Every saved .shade file records the file format version here. Files saved before the version was written carry
-// only the mb3 feature marker and are version 1.0.0. Plain Scratch projects (.sb3, .sb2, .sb) have neither.
+// Every saved .shade file records the file format version here; a file without it is not a .shade file.
 const SHADING_PROJECT_KEY = 'shading';
 // Only the latest editor is deployed and old files get no compatibility promise, so this marks a file as .shade and is
 // not bumped per feature.
 const SHADING_PROJECT_VERSION = '1.18.0';
-const LEGACY_SHADING_PROJECT_VERSION = '1.0.0';
 
 // The compiler also runs these commands through its compatibility layer (see installPrimitives), so this list decides
 // how they execute and not only how files are marked.
@@ -296,10 +294,7 @@ const parseVersion = version => {
 const getShadingProjectVersion = projectJSON => {
     if (!projectJSON || typeof projectJSON !== 'object') return null;
     const format = projectJSON[SHADING_PROJECT_KEY];
-    if (format && typeof format === 'object' && typeof format.version === 'string') return format.version;
-    const legacy = projectJSON[MOVIE_PROJECT_FORMAT_KEY];
-    if (legacy && typeof legacy === 'object') return LEGACY_SHADING_PROJECT_VERSION;
-    return null;
+    return format && typeof format === 'object' && typeof format.version === 'string' ? format.version : null;
 };
 
 class UnsupportedProjectFormatError extends Error {

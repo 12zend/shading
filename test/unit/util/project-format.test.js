@@ -240,11 +240,12 @@ describe('.shade format version', () => {
         expect(assertSupportedProjectFormat({shading: {version: '1.2.3'}})).toBe('1.2.3');
     });
 
-    test('treats .shade files saved before the version was written as 1.0.0', () => {
+    test('rejects files with only the mb3 feature marker and no written version', () => {
         const json = {targets: [], mb3: {version: 1, features: ['timeline']}};
 
-        expect(getShadingProjectVersion(json)).toBe('1.0.0');
-        expect(assertSupportedProjectFormat(json)).toBe('1.0.0');
+        expect(getShadingProjectVersion(json)).toBeNull();
+        expect(() => assertSupportedProjectFormat(json))
+            .toThrow(expect.objectContaining({reason: 'legacy-format'}));
     });
 
     test('rejects Scratch projects', () => {
