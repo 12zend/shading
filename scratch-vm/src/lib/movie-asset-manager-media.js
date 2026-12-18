@@ -240,10 +240,6 @@ const MovieAssetManagerMediaMethods = {
             for (const id in blocks) {
                 const block = blocks[id];
                 const fields = block.fields || {};
-                if (block.opcode === 'looks_font' && fields.FONT &&
-                    String(fields.FONT.value).toLowerCase() === lowerOldName) {
-                    fields.FONT.value = newName;
-                }
                 if (fields.ASSET && String(fields.ASSET.value).toLowerCase() === lowerOldDrawAsset) {
                     fields.ASSET.value = `text:${newName}`;
                 }

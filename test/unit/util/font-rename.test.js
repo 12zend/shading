@@ -74,16 +74,6 @@ describe('MovieAssetManager.renameFont', () => {
     const makeManager = () => {
         const fontManager = makeFontManager();
         const blocks = {
-            menu: {
-                id: 'menu',
-                opcode: 'looks_font',
-                fields: {FONT: {name: 'FONT', value: 'typeface'}}
-            },
-            otherMenu: {
-                id: 'otherMenu',
-                opcode: 'looks_font',
-                fields: {FONT: {name: 'FONT', value: 'Arial'}}
-            },
             draw: {
                 id: 'draw',
                 opcode: 'objects_draw',
@@ -92,8 +82,13 @@ describe('MovieAssetManager.renameFont', () => {
             },
             drawMenu: {
                 id: 'drawMenu',
-                opcode: 'objects_menu_ASSET',
+                opcode: 'objects_menu_media',
                 fields: {ASSET: {name: 'ASSET', value: 'text:Typeface'}}
+            },
+            otherDrawMenu: {
+                id: 'otherDrawMenu',
+                opcode: 'objects_menu_media',
+                fields: {ASSET: {name: 'ASSET', value: 'text:Arial'}}
             },
             costumeDraw: {
                 id: 'costumeDraw',
@@ -121,10 +116,9 @@ describe('MovieAssetManager.renameFont', () => {
 
         expect(manager.renameFont(0, 'Title')).toBe('Title');
 
-        expect(blocks.menu.fields.FONT.value).toBe('Title');
-        expect(blocks.otherMenu.fields.FONT.value).toBe('Arial');
         expect(blocks.draw.mutation.asset).toBe('Title');
         expect(blocks.drawMenu.fields.ASSET.value).toBe('text:Title');
+        expect(blocks.otherDrawMenu.fields.ASSET.value).toBe('text:Arial');
         expect(blocks.costumeDraw.mutation.asset).toBe('Typeface');
         expect(target.blocks.resetCache).toHaveBeenCalledTimes(1);
         expect(manager.runtime.emitProjectChanged).toHaveBeenCalledTimes(1);
@@ -136,7 +130,7 @@ describe('MovieAssetManager.renameFont', () => {
 
         expect(manager.renameFont(0, 'Typeface')).toBe('Typeface');
 
-        expect(blocks.menu.fields.FONT.value).toBe('typeface');
+        expect(blocks.drawMenu.fields.ASSET.value).toBe('text:Typeface');
         expect(manager.runtime.emitProjectChanged).not.toHaveBeenCalled();
         expect(manager.vm.refreshWorkspace).not.toHaveBeenCalled();
     });
