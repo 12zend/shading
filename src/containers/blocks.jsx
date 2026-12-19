@@ -1,7 +1,7 @@
 import bindAll from 'lodash.bindall';
 import debounce from 'lodash.debounce';
 import defaultsDeep from 'lodash.defaultsdeep';
-import makeToolboxXML from '../lib/make-toolbox-xml';
+import makeToolboxXML, {objectsCategoryColours} from '../lib/make-toolbox-xml';
 import PropTypes from 'prop-types';
 import React from 'react';
 import {intlShape, injectIntl, defineMessages} from 'react-intl';
@@ -595,7 +595,10 @@ class Blocks extends React.Component {
                 locale: this.props.locale,
                 ...(plugins ? {
                     filterObjectsXML: xml => plugins.filterToolboxXML('objects', xml),
-                    pluginBlocksXML: plugins.getObjectsToolboxXML()
+                    pluginCategories: plugins.getToolboxCategories(categories, {
+                        locale: this.props.locale,
+                        objectsColours: objectsCategoryColours
+                    })
                 } : {})
             });
         } catch {

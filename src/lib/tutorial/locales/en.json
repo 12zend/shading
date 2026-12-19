@@ -232,7 +232,7 @@
     "looks": {
       "title": "Looks: effects",
       "body": [
-        "The **Looks** category holds the effects that plugins add: blur, glow, color correction, distortion, film looks and more.",
+        "Effects come from plugins, and each plugin has a category of its own, named after it, below the built-in categories: Blur, Glow, Color Adjust, Distort, Film & Retro and more. The **Looks** category keeps blending and your custom shaders.",
         {
           "list": [
             "Placed directly in the render frame script, an effect applies to the whole picture drawn so far.",

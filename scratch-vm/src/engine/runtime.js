@@ -1714,6 +1714,8 @@ class Runtime extends EventEmitter {
      * @param {?Target} [target] - the active editing target (optional)
      * @property {string} id - the category / extension ID
      * @property {string} xml - the XML text for this category, starting with `<category>` and ending with `</category>`
+     * @property {Array.<{pluginId: string, xml: string}>} pluginBlocks - the XML of the entries that plugins added to
+     * this category, left out of `xml` (Shading)
      */
     getBlocksXML (target) {
         return this._blockInfo.map(categoryInfo => {
@@ -1756,12 +1758,25 @@ class Runtime extends EventEmitter {
             xml += ` ${statusButtonXML}`;
             xml += ` ${colorXML}`;
             xml += ` ${menuIconXML}>`;
-            xml += paletteBlocks.map(block => block.xml).join('');
+            // Shading: entries whose info names a plugin (`shadingPlugin`) leave this category; the editor shows
+            // them in a category of their own, named after the plugin.
+            const pluginBlocks = [];
+            for (const block of paletteBlocks) {
+                const pluginId = block.info && block.info.shadingPlugin;
+                if (!pluginId) {
+                    xml += block.xml;
+                    continue;
+                }
+                const last = pluginBlocks[pluginBlocks.length - 1];
+                if (last && last.pluginId === pluginId) last.xml += block.xml;
+                else pluginBlocks.push({pluginId: String(pluginId), xml: block.xml});
+            }
             xml += '</category>';
 
             return {
                 id: categoryInfo.id,
-                xml
+                xml,
+                pluginBlocks
             };
         });
     }

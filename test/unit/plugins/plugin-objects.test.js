@@ -24,7 +24,7 @@ const emptyProject = () => ({targets: [{isStage: true, name: 'Stage', blocks: {}
 const install = async (manager, data) => manager.install(await manager.inspect(data, 'text-tools.zip'));
 
 describe('plugin Objects blocks', () => {
-    test('adds blocks to the Objects category that draw in the same tick', async () => {
+    test('adds Objects blocks, shown in the plugin\'s category, that draw in the same tick', async () => {
         const vm = new VM();
         installObjectBlocks(vm);
         const draws = [];
@@ -58,7 +58,11 @@ exports.activate = shading => {
         await vm.extensionManager.refreshBlocks('objects');
         const info = vm.runtime._blockInfo.find(category => category.id === 'objects');
         expect(info.blocks.map(block => block.info.opcode)).toContain('stampText');
-        expect(manager.getObjectsToolboxXML()).toBe('<block type="objects_stampText"/>');
+        expect(manager.getToolboxCategories()).toEqual([{
+            id: 'plugin-text-tools',
+            pluginId: 'text-tools',
+            xml: '<category name="Text Tools" id="plugin-text-tools"><block type="objects_stampText"/></category>'
+        }]);
         const result = vm.runtime._primitives.objects_stampText(
             {TEXT: 'b', FONT: 'Shippori Mincho Bold'}, {target: {id: 'stage'}, thread: null});
         expect(result).toBeUndefined();
@@ -70,7 +74,7 @@ exports.activate = shading => {
 
         await manager.uninstall('text-tools');
         await vm.extensionManager.refreshBlocks('objects');
-        expect(manager.getObjectsToolboxXML()).toBe('');
+        expect(manager.getToolboxCategories()).toEqual([]);
         const after = vm.runtime._blockInfo.find(category => category.id === 'objects');
         expect(after.blocks.map(block => block.info.opcode)).not.toContain('stampText');
     });

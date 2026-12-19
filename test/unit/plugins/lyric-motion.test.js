@@ -65,14 +65,17 @@ describeWithPlugins('Lyric Motion plugin', () => {
     const helpers = {hash: text => Array.from(text).reduce((hash, char) => ((hash * 31) + char.charCodeAt(0)) >>> 0, 7),
         easeValue: calculateEasingValue};
 
-    test('adds the block to the Objects category and returns undefined in the same tick', async () => {
+    test('adds an Objects block in the Lyric Motion category that returns undefined in the same tick', async () => {
         const {vm, manager, run, setTime} = await loadLyricMotion();
         const info = vm.runtime._blockInfo.find(category => category.id === 'objects');
         const block = info.blocks.find(entry => entry.info.opcode === 'lyricMotion');
         expect(block).toBeTruthy();
         // Later versions of the plugin may add arguments, but never drop the ones saved projects use.
         expect(Object.keys(block.info.arguments)).toEqual(expect.arrayContaining(Object.keys(DEFAULT_ARGS)));
-        expect(manager.getObjectsToolboxXML()).toContain('type="objects_lyricMotion"');
+        const [category] = manager.getToolboxCategories([], {locale: 'en'});
+        expect(category).toMatchObject({id: 'plugin-lyric-motion', pluginId: 'lyric-motion'});
+        expect(category.xml).toMatch(/^<category name="Lyric Motion" id="plugin-lyric-motion"/);
+        expect(category.xml).toContain('type="objects_lyricMotion"');
 
         setTime(10);
         const {result, draws} = run();

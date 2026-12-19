@@ -6,8 +6,8 @@ shader package は GLSL と manifest だけで構成され、JavaScript は含�
 ぼかし・グロー・色調補正・LUT・Genshade などのエフェクトは本体に内蔵されていません。
 [shading-plugins](https://github.com/12zend/shading-plugins) の公式プラグインとして配布され、
 コードエリア左下のボタンからプラグイン（zip）として読み込みます。プラグインの仕様は
-[PLUGINS.md](PLUGINS.md) を参照してください。本体の Looks カテゴリに常にあるのは、
-Custom Shaders とブレンド（`use [TYPE] blending mode`）だけです。
+[PLUGINS.md](PLUGINS.md) を参照してください。プラグインのエフェクトはプラグインごとのカテゴリに並び、
+本体の Looks カテゴリにあるのは Custom Shaders とブレンド（`use [TYPE] blending mode`）だけです。
 
 エフェクトプラグインのブロックは、以前の内蔵ブロックと同じ opcode（`penfx_contrast` など）と
 メニュー名（`penfx_menu_shader_penfx_builtins_...`）を使います。そのため既存プロジェクトは、

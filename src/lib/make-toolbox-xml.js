@@ -510,7 +510,9 @@ const proceduralShapeBlocks = function () {
     ];
 };
 
-const objects = function (costumeName, locale, pluginBlocksXML) {
+const objectsCategoryColours = {colour: '#4968D4', secondaryColour: '#334A99'};
+
+const objects = function (costumeName, locale) {
     const number = (name, value) => (
         `<value name="${name}"><shadow type="math_number"><field name="NUM">${value}</field></shadow></value>`
     );
@@ -518,7 +520,8 @@ const objects = function (costumeName, locale, pluginBlocksXML) {
         `<value name="${name}"><shadow type="text"><field name="TEXT">${xmlEscape(value)}</field></shadow></value>`
     );
     return `
-    <category name="${localize(locale, 'Objects', 'レイヤー')}" id="objects" colour="#4968D4" secondaryColour="#334A99">
+    <category name="${localize(locale, 'Objects', 'レイヤー')}" id="objects"
+        colour="${objectsCategoryColours.colour}" secondaryColour="${objectsCategoryColours.secondaryColour}">
         <block type="objects_clear"/>
         <block type="objects_drawSprite"/>
         <block type="objects_draw">
@@ -541,7 +544,6 @@ const objects = function (costumeName, locale, pluginBlocksXML) {
             ${number('T1', 0)}${number('T2', 'Infinity')}
         </block>
         ${proceduralShapeBlocks().join('\n')}
-        ${pluginBlocksXML}
         <block type="objects_grouping"/>
         <block type="objects_scene"/>
         <block type="objects_bake"/>
@@ -582,7 +584,7 @@ const xmlOpen = '<xml style="display: none">';
 const xmlClose = '</xml>';
 
 /**
- * The toolbox: the built-in categories in Shading's order, then the other extensions.
+ * The toolbox: the built-in categories in Shading's order, the plugins' categories, then the other extensions.
  * @param {object} [options] What the blocks in the toolbox start with.
  * @param {boolean} [options.isInitialSetup] Whether scratch-blocks has not loaded yet. Blocks with localized default
  * values are left out then. (LLK/scratch-gui#5445)
@@ -591,8 +593,9 @@ const xmlClose = '</xml>';
  * @param {string} [options.costumeName] Name of the costume the draw block shows.
  * @param {object} [options.colors] Block colors of the theme.
  * @param {string} [options.locale] The active UI locale.
- * @param {string} [options.pluginBlocksXML] Blocks that plugins add to the Objects category.
  * @param {Function} [options.filterObjectsXML] Applies the plugins' toolbox filters to the Objects category.
+ * @param {Array<{id: string, xml: string}>} [options.pluginCategories] One category per plugin with the blocks it adds
+ * to the built-in categories, shown after them.
  * @returns {string} A ScratchBlocks-style XML document for the contents of the toolbox.
  */
 const makeToolboxXML = ({
@@ -601,8 +604,8 @@ const makeToolboxXML = ({
     costumeName = '',
     colors = defaultBlockColors,
     locale = 'en',
-    pluginBlocksXML = '',
-    filterObjectsXML = xml => xml
+    filterObjectsXML = xml => xml,
+    pluginCategories = []
 } = {}) => {
     const gap = categorySeparator;
     const categoriesXML = categories.slice();
@@ -620,10 +623,9 @@ const makeToolboxXML = ({
     // category is intentionally hidden from the Movie toolbox.
     moveCategory('looks');
     const objectsCategory = moveCategory('objects');
-    // The Objects category is written here rather than generated, so blocks that plugins add to it are inserted
-    // after the shape blocks and plugin toolbox filters run on the result.
-    const objectsXML = objectsCategory ?
-        filterObjectsXML(objects(xmlEscape(costumeName), locale, pluginBlocksXML)) : null;
+    // The Objects category is written here rather than generated; plugin toolbox filters run on the result. Blocks
+    // that plugins add to it are in the plugins' own categories.
+    const objectsXML = objectsCategory ? filterObjectsXML(objects(xmlEscape(costumeName), locale)) : null;
     const penFXXML = moveCategory('penfx');
     // Sounds are played by the layer block (objects_draw), so the Sound category is not shown. Its blocks stay
     // registered so existing projects load.
@@ -657,6 +659,10 @@ const makeToolboxXML = ({
         myBlocksXML, gap
     ];
 
+    for (const pluginCategory of pluginCategories) {
+        everything.push(pluginCategory.xml, gap);
+    }
+
     if (turbowarpXML) {
         everything.push(gap, turbowarpXML);
     }
@@ -669,4 +675,5 @@ const makeToolboxXML = ({
     return everything.join('\n');
 };
 
+export {objectsCategoryColours};
 export default makeToolboxXML;

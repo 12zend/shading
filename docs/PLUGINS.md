@@ -90,13 +90,13 @@ API で登録したもの（ブロック、タブ、スタイル、プロジェ�
 | `shading.l10n.getLocale()`, `localize(locale, en, ja)` | 表示言語 |
 | `shading.files.list()`, `has(path)`, `text(path)`, `json(path)`, `bytes(path)`, `url(path)` | zip 内のファイル（同期）。`url` は blob URL |
 | `shading.extensions.register(extension)` | 独自カテゴリ（Scratch 拡張と同じ `getInfo()` 形式） |
-| `shading.penfx.registerBlocks(package, options)` | Looks カテゴリへブロック群を追加（[shader package](PENFX_SHADER_PACKAGES.md) 形式、`implementation` で PenFX メソッドを呼ぶ。block の `presets` で複数の入力をまとめて設定するプリセットメニューが付く） |
-| `shading.penfx.addToolbox({id, order, label, blocks, menus})` | Looks カテゴリへ任意のブロック定義を追加 |
+| `shading.penfx.registerBlocks(package, options)` | Looks（`penfx`）のブロック群を追加（[shader package](PENFX_SHADER_PACKAGES.md) 形式、`implementation` で PenFX メソッドを呼ぶ。block の `presets` で複数の入力をまとめて設定するプリセットメニューが付く）。ブロックは[プラグインのカテゴリ](#ブロックのカテゴリ)に並ぶ |
+| `shading.penfx.addToolbox({id, order, label, blocks, menus})` | Looks（`penfx`）の任意のブロック定義を追加。ブロックはプラグインのカテゴリに並ぶ |
 | `shading.penfx.extendPenFX(install)` | ブロックが呼ぶ PenFX メソッドを追加（`install({PenFX, vm})` 形式でも可） |
 | `shading.penfx.extendEngine(install, {onResize})` | 描画エンジンにメソッドを追加 |
 | `shading.penfx.registerProgram(name, glsl, {boundsPadding})` | エンジンで使う fragment program を登録 |
 | `shading.penfx.helpers`, `vertexShader`, `createPreviewRenderer()` | 引数変換ヘルパー、頂点シェーダー、サムネイル用の描画 |
-| `shading.objects.addBlocks({blocks, menus, methods, toolboxXML})` | レイヤー（Objects）カテゴリへブロックを追加。`blocks` / `menus` は `getInfo()` 形式（opcode は `objects_<opcode>`）、`methods[opcode](args, util)` が実行され、`toolboxXML` は図形ブロックの後に入る。`menus` の `items` は関数でもよい |
+| `shading.objects.addBlocks({blocks, menus, methods, toolboxXML})` | レイヤー（Objects）のブロックを追加。`blocks` / `menus` は `getInfo()` 形式（opcode は `objects_<opcode>`）、`methods[opcode](args, util)` が実行され、`toolboxXML` がプラグインのカテゴリに入る。`menus` の `items` は関数でもよい |
 | `shading.objects.draw(util, configuration)` | 描画ブロックと同じ設定（`source`, `asset`, `text`, `italic`, `color`, `position`, `rotation`, `scale`, `size`, `width`, `height`, `time` など）で描画する。呼び出し元のトランスフォーム・時間スコープ・シーン・グループ化に従う |
 | `shading.objects.getTime(util)`, `posterizeTime(time, fps)`, `getFramerate()` | ブロックが評価される時刻（秒。ローカル時間ブロック・モーションブラー／エコーのサンプル・シミュレーションのステップの中ではその時刻）、時間のポスタライズ、プロジェクトのフレームレート |
 | `shading.objects.runWithTransform(util, transform)` | 呼び出した C ブロックの中のスタックを、移動ブロックと同じ規則で `{position, anchor, rotation, scale}` を掛けて実行する（回転は度、X→Y→Z の順） |
@@ -105,7 +105,7 @@ API で登録したもの（ブロック、タブ、スタイル、プロジェ�
 | `shading.objects.registerTimeComposer(name, {begin, layer, end})` | サンプルのレイヤーを独自に合成する合成器を登録する。規則は[時間サンプリングと合成器](#時間サンプリングと合成器) |
 | `shading.objects.MAX_TIME_SAMPLES` | 1 回の時間サンプリングで評価できるサンプルの最大数（64） |
 | `shading.simulation.registerSolver(solver)` | シミュレーションで使うソルバー（物理エンジンなど）。`{id, create(settings), beforeStep(world, ctx), step(world, dt), snapshot(world), restore(bytes), dispose(world), readPose(world, bodyName)}`。詳細は [SIMULATION.md](SIMULATION.md) |
-| `shading.simulation.addBlocks({blocks, menus, methods})` | Simulation カテゴリへブロックを追加（形式は `objects.addBlocks` と同じ、opcode は `simulation_<opcode>`） |
+| `shading.simulation.addBlocks({blocks, menus, methods})` | Simulation のブロックを追加（形式は `objects.addBlocks` と同じ、opcode は `simulation_<opcode>`）。ブロックはプラグインのカテゴリに並ぶ |
 | `shading.simulation.getContext(util)` | シミュレーションのスクリプトの中では `{name, phase, stepIndex, time, dt, state, random(seed), createWorld(solverId, settings), getWorld()}`、それ以外では `null` |
 | `shading.simulation.sample(name, key, time, util)`, `readPose(name, bodyName, time, util)` | ステップ間を補間した S(t) の値と、ソルバーの剛体の姿勢 `{position, quaternion}`。`time` を省略すると `util` のブロックの評価時刻。まだ計算していない時刻は近い計算済みの値を返し、そのフレームは計算後にやり直される |
 | `shading.objects.getInstanceId(util)`, `hash(text)` | ブロックのインスタンスごとに安定した ID と、乱数の種にできるハッシュ |
@@ -113,7 +113,7 @@ API で登録したもの（ブロック、タブ、スタイル、プロジェ�
 | `shading.easing.progress(type, progress, power)`, `value(options, time)` | イージングブロックと同じ計算（`value` は `{type, v0, v1, t0, t1, power, speed}`、speed は elastic の振動） |
 | `shading.ui.useBlockRows(ScratchBlocks, block, inputNames)` | ブロックを複数行で表示する（`inputNames` の入力で改行）。ブロックの `init` から呼ぶ |
 | `shading.blocks.define(categoryId, (ScratchBlocks, {locale, vm}) => …)` | ブロック定義のカスタマイズ（独自フィールドなど） |
-| `shading.blocks.filterToolboxXML(categoryId, xml => xml)` | ツールボックス XML の調整 |
+| `shading.blocks.filterToolboxXML(categoryId, xml => xml)` | ツールボックス XML の調整。`penfx` などの本体のカテゴリ id のフィルターは、プラグインのカテゴリに移ったそのカテゴリのブロックにもかかる |
 | `shading.ui.definePresetMenuBlock(ScratchBlocks, options)` | サムネイル付きプリセット選択メニュー。`source.onSelect(entry, block)` で選択時に他の入力も設定できる |
 | `shading.ui.defineFontMenuBlock(ScratchBlocks, {menu, extensionId?, colours?})` | フォントのメニューを、draw ブロックと同じメディア選択画面（フォントだけ、読み込み・削除付き）で選べるようにする。値は従来どおりフォントの value。`shading.blocks.define` から呼ぶ |
 | `shading.ui.setBlockInputs(block, values)` | Blockly ブロックの入力（`{入力名: 値}`）をまとめて書き換える。reporter が入った入力は変更しない |
@@ -125,6 +125,20 @@ API で登録したもの（ブロック、タブ、スタイル、プロジェ�
 | `shading.plugins.whenReady(id)`, `isActive(id)`, `getExports(id)` | 他のプラグインとの連携 |
 | `shading.runWithoutWaiting(promise)` | ブロックから非同期処理を開始する |
 | `shading.onDispose(callback)` | 無効化時の後処理 |
+
+### ブロックのカテゴリ
+
+`penfx.registerBlocks`・`penfx.addToolbox`・`objects.addBlocks`・`simulation.addBlocks` で追加したブロックは、
+本体のカテゴリ（エフェクト・レイヤー・Simulation）には並ばず、**プラグインごとのカテゴリ**にまとまります。
+
+- カテゴリ名はプラグインの `name`（表示言語の `locales.<言語>.name` があればそれ）、id は `plugin-<プラグイン id>`。
+  本体のカテゴリの後、`extensions.register` の独自カテゴリの前に並びます。
+- プラグインのカテゴリの中は、レイヤー、エフェクト、Simulation の順にブロックが並びます。カテゴリの色は最初の
+  ブロックのカテゴリの色です（ブロック自体の色・形は追加先のカテゴリのまま）。
+- 変わるのは表示場所だけで、opcode（`penfx_…` / `objects_…` / `simulation_…`）、実行の仕方、保存形式は追加先の
+  カテゴリのままです。`blocks.define` も追加先のカテゴリ id（`penfx` など）で使います。
+- エフェクトのセクションの `label` は、1 つのプラグインが複数のセクション（`registerBlocks` / `addToolbox`）を
+  追加したときだけ見出しとして表示されます。複数のセクションは `order` の順に並びます。
 
 ### ブロックの規則
 
@@ -278,7 +292,7 @@ Pen レイヤーの解像度は、ステージのサイズに表示倍率 (プ�
 
 GLSL で `1.0 / u_resolution` を使って uv に変換する場合は何もしなくても解像度に依存しません。`gl_FragCoord.xy` もステージの pixel 座標に換算されます。CPU で pixel を直接処理する場合は、ブロックの pixel 単位の値に `this.pixelScale` を掛けてください。`boundsPadding` もステージの pixel で返します。
 
-### 例: Looks にエフェクトを 1 つ追加する
+### 例: エフェクトを 1 つ追加する
 
 ```js
 // main.js
@@ -402,7 +416,7 @@ exports.activate = shading => {
 | `buffer-stack` | フレームの蓄積（残像・長時間露光） |
 | `genshade` | ReShade FX エフェクト（コンパイラーとテクスチャを同梱） |
 | `easy` | ワンクリックのルック（他のエフェクトプラグインを組み合わせる） |
-| `lyric-motion` | 歌詞の文字を1文字ずつ飛び込ませるリリックモーション（レイヤーカテゴリ） |
+| `lyric-motion` | 歌詞の文字を1文字ずつ飛び込ませるリリックモーション（レイヤーのブロック） |
 
 テスト（`test/unit/plugins`、`test/unit/util/pen-fx*.test.js`）は、隣に置いた shading-plugins の
 チェックアウト（または環境変数 `SHADING_PLUGINS_DIR`）から公式プラグインを読み込んで実行します。

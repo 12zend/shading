@@ -351,12 +351,12 @@ API 一覧は [PLUGINS.md](PLUGINS.md#apishading) にあります。ここでは
 | `penfx.registerProgram` | engine の `programRegistry`（名前ごとのスタック）。コアのプログラム名は予約 | スタックから外し、稼働中エンジンに直前の登録（またはなし）を同期 |
 | `penfx.extendEngine` | 全 PenFX Engine クラス（後から作られるものも含む）の prototype | 後から登録された同名メソッドがあればそれを、なければ元の値に戻す |
 | `penfx.extendPenFX` | PenFX インスタンスの prototype。名前ごとのスタックを `manager.penFXMethods` で管理 | スタックの次を戻すか削除。**本体の既存メソッドは上書き不可** |
-| `penfx.registerBlocks` | `customShaders.registerPluginPackage`（`pluginPackages`）。`file` 指定の GLSL は zip から読み込む | パッケージを外して Looks を再構築 |
-| `penfx.addToolbox` | `customShaders.addToolboxContribution` | 同上 |
+| `penfx.registerBlocks` | `customShaders.registerPluginPackage`（`pluginPackages`、`pluginId` 付き）。`file` 指定の GLSL は zip から読み込む | パッケージを外して Looks とプラグインのカテゴリを再構築 |
+| `penfx.addToolbox` | `customShaders.addToolboxContribution`（`pluginId` 付き） | 同上 |
 | `extensions.register` | 拡張プロキシ（§9.3） | プロキシの委譲先を外し、カテゴリを空にする |
-| `objects.addBlocks` | `registerObjectBlocks`（`runtime.objectBlockContributions`）。所有者は `manager.objectBlockOwners` | Objects カテゴリを再構築 |
+| `objects.addBlocks` | `registerObjectBlocks`（`runtime.shadingBlockContributions`、`pluginId` 付き）。所有者は `manager.objectBlockOwners`、`toolboxXML` は `manager.objectToolboxXML` | Objects とプラグインのカテゴリを再構築 |
 | `objects.registerTimeComposer` | `runtime.timeComposers`（`Map`、キーは `<プラグイン id>/<名前>`）。`objects.runTimeSampling` は呼び出したプラグイン自身の合成器だけを指せる | 登録表から外す。その合成器を指すノードは既定の合成で描く |
-| `simulation.addBlocks` | `registerSimulationBlocks`（`runtime.simulationBlockContributions`）。所有者は `manager.simulationBlockOwners` | Simulation カテゴリを再構築 |
+| `simulation.addBlocks` | `registerSimulationBlocks`（`runtime.shadingBlockContributions`、`pluginId` 付き）。所有者は `manager.simulationBlockOwners` | Simulation とプラグインのカテゴリを再構築 |
 | `simulation.registerSolver` | `runtime.simulationRuntime.registerSolver`（ソルバー id ごと） | ソルバーを外し、そのソルバーを使うシミュレーションの計算結果を捨てる |
 | `blocks.define` | `manager.blockDefiners`（カテゴリ id ごと） | カテゴリを再定義 |
 | `blocks.filterToolboxXML` | `manager.toolboxFilters` | ツールボックス再構築 |
@@ -384,7 +384,8 @@ API 一覧は [PLUGINS.md](PLUGINS.md#apishading) にあります。ここでは
 
 - `containers/blocks.jsx`
   - カテゴリのブロック定義後に `plugins.defineBlocks(categoryId, ScratchBlocks, {locale, vm})` を呼ぶ。
-  - ツールボックス XML 生成時に各カテゴリへ `plugins.filterToolboxXML` を適用。
+  - ツールボックス XML 生成時に各カテゴリへ `plugins.filterToolboxXML` を適用し、`plugins.getToolboxCategories` の
+    プラグインのカテゴリ（§9.5）を `makeToolboxXML({pluginCategories})` に渡す。
   - `SHADING_PLUGINS_TOOLBOX_CHANGED` でツールボックスを再要求。`penfx` とプラグインのカテゴリは
     `blocksInfoUpdate` 時に強制再構築。
   - ワークスペース XML の読み込み前に `defineMissingBlockPlaceholders`（§10.4）。
@@ -396,6 +397,25 @@ API 一覧は [PLUGINS.md](PLUGINS.md#apishading) にあります。ここでは
   追加ボタンは `openImportPicker()`（旧拡張機能ライブラリは削除済み）。
 - `menu-bar.jsx`: 「編集 → プラグイン…」で `openManager()`。
 
+
+### 9.5 プラグインのカテゴリ
+
+本体のカテゴリへ追加されたブロックは、表示だけプラグインごとのカテゴリへ移します。opcode・実行・保存は追加先の
+カテゴリのままです。
+
+- 追加先の `getInfo()` のブロック情報（ラベル・XML エントリーを含む）に `shadingPlugin: <プラグイン id>` を付けます。
+  Simulation と Objects は `BlockContributions.addToInfo`、エフェクトは `customShaders.getToolboxBlocks` が付けます。
+  エフェクトのプラグインのセクションは宿主のカテゴリに区切り・ラベルを出さず、セクション内の `'---'` は
+  `{blockType: 'xml', xml: '<sep gap="36"/>', shadingPlugin}` に置き換えます。ラベルはそのプラグインのセクションが
+  複数あるときだけ付けます。
+- `runtime.getBlocksXML()` は `shadingPlugin` の付いたエントリーをカテゴリの `xml` から外し、`pluginBlocks:
+  [{pluginId, xml}]`（出現順、同じプラグインの連続部分はまとめる）として返します。
+- `manager.getToolboxCategories(categories, {locale, objectsColours})` がプラグインごとに
+  `<category name="<表示名>" id="plugin-<id>" colour=… secondaryColour=…>` を作ります。中身は Objects の
+  `toolboxXML`（Objects のカテゴリは GUI が手書きするため、`getInfo` の XML は使わない）、`penfx`、その他のカテゴリの
+  順で、各部分には追加先のカテゴリ id の `filterToolboxXML` を適用します。色は最初の部分の追加先カテゴリの色
+  （テーマ適用後の XML から読む）。カテゴリの順は最初の部分が現れた順です。
+- `makeToolboxXML` はプラグインのカテゴリを本体のカテゴリ（My Blocks）の後、TurboWarp と他の拡張の前に置きます。
 ## 10. プロジェクトとの連携
 
 `installProjectHooks()` が `vm.toJSON` と `vm.deserializeProject` をラップします。
@@ -525,10 +545,11 @@ webpack の別エントリ `install`（`install.html`）。開発サーバーと
 - `scratch-vm/src/lib/pen-fx/shader-package.js`: パッケージ形式の検証と zip の読み込み。
 - `scratch-vm/src/lib/pen-fx/custom-shaders.js`
   - `registerPluginPackage(package, options)`: `shading.app/penfx-shader` 形式のパッケージを信頼済み（`trusted`）として
-    Looks カテゴリに追加。`order`、`label`、`menuNamespace`（旧メニュー名 `penfx_menu_shader_penfx_builtins_*` の維持）、
+    Looks（`penfx`）に追加（`pluginId` があればプラグインのカテゴリに表示）。`order`、`label`、`menuNamespace`（旧メニュー名 `penfx_menu_shader_penfx_builtins_*` の維持）、
     `translations`、`legacyMenus`、`menus`、`before` / `after` を受け付ける。opcode の衝突やプロジェクト内カスタム
     シェーダーとの id 衝突はエラー。
-  - `addToolboxContribution({id, order, label, blocks, menus})`: 任意のブロック定義を Looks に追加。
+  - `addToolboxContribution({id, order, label, pluginId, blocks, menus})`: 任意のブロック定義を Looks に追加
+    （`pluginId` があればプラグインのカテゴリに表示）。
   - `getPluginOpcodes()`: プラグイン id → 提供 opcode（`penfx_` なし）。参照の収集と旧 opcode 判定に使用。
 
 Objects と Simulation のカテゴリーへのブロック追加は、`scratch-vm/src/lib/block-contributions.js` の
@@ -542,6 +563,7 @@ Objects と Simulation のカテゴリーへのブロック追加は、`scratch-
 | `test/unit/plugins/plugin-security-scan.test.js` | 検査ルール |
 | `test/unit/plugins/plugin-signature.test.js` | 署名の成功・改ざん・未知の鍵 |
 | `test/unit/plugins/plugin-manager.test.js` | 有効化・依存・無効化、プロジェクトの保存／読み込み、orphan データ、不足プラグイン |
+| `test/unit/plugins/plugin-categories.test.js` | プラグインのカテゴリ（本体のカテゴリから外す、名前・色・順序、フィルター、無効化） |
 | `test/unit/plugins/official-installer.test.js` | カタログ検証、分割結合、署名必須 |
 | `test/unit/plugins/official-plugins.test.js` | 公式プラグインの読み込み |
 | `test/unit/util/pen-fx*.test.js` | 各エフェクト（公式プラグインを読み込んで実行） |

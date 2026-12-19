@@ -228,7 +228,7 @@ const createPluginAPI = (manager, record) => {
                 assertActive();
                 return track(penFX().customShaders.addToolboxContribution(Object.assign({
                     label: displayName
-                }, contribution)));
+                }, contribution, {pluginId: record.id})));
             },
             createEngineClass: (gl, rendererLike) => createPenFXEngine(gl, rendererLike),
             createPreviewRenderer: () => {

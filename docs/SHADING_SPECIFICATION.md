@@ -234,6 +234,8 @@ PenFX は `penfx` extension として登録され、ツールボックス上で�
 - 起動時に組み込み package `penfx-builtins` を登録する。
 - 組み込み package は 59 ブロック、26 fragment program。
 - package ごとにラベルとブロックを追加し、外部 package のブロックは package 固有 opcode を使う。
+- プラグインが追加したブロック（エフェクト・レイヤー・Simulation）は、opcode は追加先のまま、ツールボックスでは
+  プラグイン名のカテゴリにまとめて表示する（本体のカテゴリの後）。仕組みは [PLUGIN_SYSTEM_SPECIFICATION.md](PLUGIN_SYSTEM_SPECIFICATION.md) §9.5。
 - `set-blend-mode` で PenFX の合成モードと opacity を指定できる。
 
 組み込みブロックの ID は次のカテゴリに分かれる。

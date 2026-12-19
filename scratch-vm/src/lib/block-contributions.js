@@ -1,9 +1,10 @@
 import BlockType from '../extension-support/block-type';
 
 /**
- * Blocks that plugins add to one of the core categories (Objects, Simulation). Each contribution is
- * {id, blocks, menus, methods}: blocks and menus use the getInfo() format, and methods[opcode](args, util) runs a
- * block.
+ * Blocks that plugins add to one of the core extensions (Objects, Simulation). Each contribution is
+ * {id, pluginId, blocks, menus, methods}: blocks and menus use the getInfo() format, and methods[opcode](args, util)
+ * runs a block. The blocks keep the extension's opcode prefix; with a pluginId the palette shows them in the plugin's
+ * own category.
  */
 class BlockContributions {
     /**
@@ -42,7 +43,7 @@ class BlockContributions {
     /**
      * Add blocks to the category.
      * @param {VirtualMachine} vm The VM.
-     * @param {object} contribution {id, blocks, menus, methods}.
+     * @param {object} contribution {id, pluginId, blocks, menus, methods}.
      * @returns {Function} Removes the blocks again.
      */
     register (vm, contribution) {
@@ -66,7 +67,8 @@ class BlockContributions {
                 throw new TypeError(`${this.categoryName} block ${block.opcode} needs a method.`);
             }
         }
-        const entry = {id, blocks, menus: Object.assign({}, contribution.menus), methods};
+        const pluginId = contribution.pluginId ? String(contribution.pluginId) : null;
+        const entry = {id, pluginId, blocks, menus: Object.assign({}, contribution.menus), methods};
         contributions.set(id, entry);
         this._refresh(vm);
         return () => {
@@ -97,7 +99,9 @@ class BlockContributions {
                     // Commands must not hand a value (or Promise) back to the VM.
                     if (owner.block.blockType && owner.block.blockType !== BlockType.COMMAND) return result;
                 };
-                info.blocks.push(Object.assign({}, block, {func}));
+                // A plugin's blocks are shown in the plugin's own category (see runtime.getBlocksXML).
+                info.blocks.push(Object.assign({}, block, {func},
+                    contribution.pluginId ? {shadingPlugin: contribution.pluginId} : {}));
             }
             for (const name of Object.keys(contribution.menus)) {
                 if (Object.prototype.hasOwnProperty.call(info.menus, name)) continue;

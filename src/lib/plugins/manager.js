@@ -42,6 +42,23 @@ const localizedManifest = (manifest, locale) => {
     };
 };
 
+const escapeXML = text => String(text).replace(/[<>&'"]/g, character => (
+    {'<': '&lt;', '>': '&gt;', '&': '&amp;', '\'': '&apos;', '"': '&quot;'}[character]
+));
+
+// Colours of a toolbox category from its <category> element, or null.
+const categoryColours = xml => {
+    const start = /<category\b[^>]*>/.exec(String(xml || ''));
+    if (!start) return null;
+    const attribute = name => {
+        const match = new RegExp(`\\s${name}="([^"]*)"`).exec(start[0]);
+        return match ? match[1] : null;
+    };
+    const colour = attribute('colour');
+    if (!colour) return null;
+    return {colour, secondaryColour: attribute('secondaryColour') || colour};
+};
+
 // Extension categories registered by plugins go through a proxy that stays registered with the VM. Disabling the
 // plugin empties the category instead of unloading it, and a project that needs a missing plugin still loads.
 const createExtensionProxy = id => {
@@ -102,7 +119,8 @@ class ShadingPluginManager extends EventEmitter {
         this.projectData = new Map();
         this.loadListeners = new Set();
         this.extensionProxies = new Map();
-        // Objects-category blocks added by plugins: opcode (without "objects_") -> plugin id, and toolbox XML.
+        // Objects blocks added by plugins: opcode (without "objects_") -> plugin id, and the toolbox XML of each
+        // contribution ({pluginId, xml}).
         this.objectBlockOwners = new Map();
         this.simulationBlockOwners = new Map();
         this.objectToolboxXML = new Map();
@@ -702,17 +720,20 @@ class ShadingPluginManager extends EventEmitter {
     }
 
     /**
-     * Add blocks to the core Objects category.
+     * Add blocks to the core Objects extension. They are shown in the plugin's own category.
      * @param {string} pluginId Plugin that provides the blocks.
      * @param {object} contribution {blocks, menus, methods, toolboxXML}.
      * @returns {Function} Removes the blocks.
      */
     addObjectBlocks (pluginId, contribution) {
         const key = `${pluginId}:${++this.contributionCount}`;
-        const unregister = registerObjectBlocks(this.vm, Object.assign({}, contribution, {id: key}));
+        const unregister = registerObjectBlocks(this.vm, Object.assign({}, contribution, {id: key, pluginId}));
         const opcodes = (contribution.blocks || []).map(block => block && block.opcode).filter(Boolean);
         for (const opcode of opcodes) this.objectBlockOwners.set(opcode, pluginId);
-        this.objectToolboxXML.set(key, typeof contribution.toolboxXML === 'string' ? contribution.toolboxXML : '');
+        this.objectToolboxXML.set(key, {
+            pluginId,
+            xml: typeof contribution.toolboxXML === 'string' ? contribution.toolboxXML : ''
+        });
         this._toolboxChanged();
         return () => {
             unregister();
@@ -726,7 +747,7 @@ class ShadingPluginManager extends EventEmitter {
 
     addSimulationBlocks (pluginId, contribution) {
         const key = `${pluginId}:${++this.contributionCount}`;
-        const unregister = registerSimulationBlocks(this.vm, Object.assign({}, contribution, {id: key}));
+        const unregister = registerSimulationBlocks(this.vm, Object.assign({}, contribution, {id: key, pluginId}));
         const opcodes = (contribution.blocks || []).map(block => block && block.opcode).filter(Boolean);
         for (const opcode of opcodes) this.simulationBlockOwners.set(opcode, pluginId);
         return () => {
@@ -737,9 +758,48 @@ class ShadingPluginManager extends EventEmitter {
         };
     }
 
-    // Toolbox XML of the blocks plugins added to the Objects category.
-    getObjectsToolboxXML () {
-        return Array.from(this.objectToolboxXML.values()).join('\n');
+    /**
+     * The toolbox categories of the plugins' blocks: one per plugin, named after it, holding every block the plugin
+     * added to a core category (Objects, Looks, Simulation). Each part keeps the toolbox filters of the category it
+     * was added to. Categories come in the order their first blocks appear: Objects, Looks, then the rest.
+     * @param {Array<{id: string, xml: string, pluginBlocks: Array}>} categories runtime.getBlocksXML() result.
+     * @param {object} [options] Options.
+     * @param {string} [options.locale] Locale of the category names.
+     * @param {{colour: string, secondaryColour: string}} [options.objectsColours] Colours of the Objects category.
+     * @returns {Array<{id: string, pluginId: string, xml: string}>} The categories, `xml` being the whole element.
+     */
+    getToolboxCategories (categories = [], {locale = 'en', objectsColours = null} = {}) {
+        const byPlugin = new Map();
+        const add = (pluginId, hostId, xml, colours) => {
+            const part = this.filterToolboxXML(hostId, xml);
+            if (!part) return;
+            if (!byPlugin.has(pluginId)) byPlugin.set(pluginId, {colours, parts: []});
+            byPlugin.get(pluginId).parts.push(part);
+        };
+        for (const {pluginId, xml} of this.objectToolboxXML.values()) {
+            add(pluginId, 'objects', xml, objectsColours);
+        }
+        // The Objects category is written by the editor, which shows the toolboxXML of addBlocks.
+        const hosts = categories.filter(category => category && category.id !== 'objects');
+        hosts.sort((a, b) => (b.id === 'penfx') - (a.id === 'penfx'));
+        for (const host of hosts) {
+            if (!Array.isArray(host.pluginBlocks)) continue;
+            const colours = categoryColours(host.xml);
+            for (const {pluginId, xml} of host.pluginBlocks) add(pluginId, host.id, xml, colours);
+        }
+        return Array.from(byPlugin, ([pluginId, {colours, parts}]) => {
+            const record = this.records.get(pluginId);
+            const name = record ? localizedManifest(record.manifest, locale).name || pluginId : pluginId;
+            const id = `plugin-${pluginId}`;
+            const colourXML = colours ?
+                ` colour="${escapeXML(colours.colour)}" secondaryColour="${escapeXML(colours.secondaryColour)}"` : '';
+            return {
+                id,
+                pluginId,
+                xml: `<category name="${escapeXML(name)}" id="${escapeXML(id)}"${colourXML}>${parts.join('')}` +
+                    '</category>'
+            };
+        });
     }
 
     addBlockDefiner (categoryId, callback) {

@@ -176,6 +176,14 @@ const readUniforms = (inputs, args) => {
     return {uniforms, integerUniforms};
 };
 
+// A toolbox entry that belongs in the category of the plugin pluginId. Separators become XML entries, which can
+// carry the plugin id.
+const tagPluginEntry = (entry, pluginId) => {
+    if (entry === '---') return {blockType: BlockType.XML, xml: '<sep gap="36"/>', shadingPlugin: pluginId};
+    if (!entry || typeof entry !== 'object') return entry;
+    return Object.assign({}, entry, {shadingPlugin: pluginId});
+};
+
 const compareSections = (a, b) => (a.order - b.order) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 class PenFXCustomShaderManager extends EventEmitter {
@@ -295,8 +303,8 @@ class PenFXCustomShaderManager extends EventEmitter {
     }
 
     /**
-     * Add a PenFX block package provided by a plugin. Its blocks join the Looks category and are not saved into
-     * projects; projects only reference the blocks by opcode.
+     * Add a PenFX block package provided by a plugin. Its blocks are Looks blocks shown in the plugin's own category
+     * and are not saved into projects; projects only reference the blocks by opcode.
      * @param {object} rawPackage shading.app/penfx-shader package (implementation blocks may use compatibility
      * opcodes, and string inputs may name a plugin menu).
      * @param {object} [options] Registration options.
@@ -355,11 +363,13 @@ class PenFXCustomShaderManager extends EventEmitter {
     }
 
     /**
-     * Add raw extension blocks to the Looks category. Their functions must exist on the PenFX instance.
+     * Add raw extension blocks to the Looks category (or, with a pluginId, to the plugin's category). Their functions
+     * must exist on the PenFX instance.
      * @param {object} contribution Contribution.
      * @param {string} contribution.id Unique id.
      * @param {number} [contribution.order] Toolbox position.
      * @param {string|object|Function} [contribution.label] Section label.
+     * @param {string} [contribution.pluginId] Owning plugin; its blocks are shown in the plugin's category.
      * @param {Array|Function} contribution.blocks Toolbox entries or (locale) => entries.
      * @param {object|Function} [contribution.menus] Menus or (locale) => menus.
      * @returns {Function} Disposer.
@@ -373,6 +383,7 @@ class PenFXCustomShaderManager extends EventEmitter {
             id,
             order: Number.isFinite(Number(contribution.order)) ? Number(contribution.order) : 1000,
             label: contribution.label || null,
+            pluginId: contribution.pluginId || null,
             blocks: contribution.blocks || [],
             menus: contribution.menus || null
         };
@@ -665,23 +676,37 @@ class PenFXCustomShaderManager extends EventEmitter {
             sections.push({id: contribution.id, order: contribution.order, contribution});
         }
         sections.sort(compareSections);
+        const sectionsPerPlugin = new Map();
+        for (const section of sections) {
+            const pluginId = (section.packageDescriptor || section.contribution).pluginId;
+            if (pluginId) sectionsPerPlugin.set(pluginId, (sectionsPerPlugin.get(pluginId) || 0) + 1);
+        }
         for (const section of sections) {
             const source = section.packageDescriptor || section.contribution;
-            blocks.push('---');
-            blocks.push({
+            const label = {
                 blockType: BlockType.LABEL,
                 text: resolveLabel(source.label, locale, source.name || source.id)
-            });
+            };
+            let entries = [];
             try {
                 if (section.packageDescriptor) {
-                    blocks.push(...callWithLocale(source.before, locale, []));
-                    blocks.push(...this._packageToolboxBlocks(source, locale));
-                    blocks.push(...callWithLocale(source.after, locale, []));
+                    entries.push(...callWithLocale(source.before, locale, []));
+                    entries.push(...this._packageToolboxBlocks(source, locale));
+                    entries.push(...callWithLocale(source.after, locale, []));
                 } else {
-                    blocks.push(...callWithLocale(source.blocks, locale, []));
+                    entries.push(...callWithLocale(source.blocks, locale, []));
                 }
             } catch (error) {
                 console.error(`[Pen FX] Could not build toolbox section ${section.id}:`, error);
+                entries = [];
+            }
+            if (source.pluginId) {
+                // A plugin's blocks are shown in the plugin's own category (see runtime.getBlocksXML), which is
+                // named after the plugin: a section label is only needed when the plugin has several sections.
+                if (sectionsPerPlugin.get(source.pluginId) > 1) entries.unshift(label);
+                blocks.push(...entries.map(entry => tagPluginEntry(entry, source.pluginId)));
+            } else {
+                blocks.push('---', label, ...entries);
             }
         }
         blocks.push('---');

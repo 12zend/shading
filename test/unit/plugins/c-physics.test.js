@@ -227,14 +227,16 @@ describeWithPlugins.each([true, false])('C Physics block (compiler %s)', compile
         }
     });
 
-    test('is a C block in the Objects category that returns undefined', async () => {
+    test('is an Objects C block in the C Physics category that returns undefined', async () => {
         harness = await load();
         const info = harness.runtime._blockInfo.find(category => category.id === 'objects');
         const block = info.blocks.find(entry => entry.info.opcode === 'cPhysics');
         expect(block.info.blockType).toBe('conditional');
         expect(Object.keys(block.info.arguments)).toEqual(Object.keys(ARGS));
         expect(block.info.arguments.TIME.timelineTime).toBe(true);
-        expect(plugins.getObjectsToolboxXML()).toContain('type="objects_cPhysics"');
+        const [category] = plugins.getToolboxCategories([], {locale: 'en'});
+        expect(category.id).toBe('plugin-c-physics');
+        expect(category.xml).toContain('type="objects_cPhysics"');
         expect(harness.runtime._primitives.objects_cPhysics(ARGS, {thread: null})).toBeUndefined();
     });
 
