@@ -3276,9 +3276,10 @@ describe('MovieAssetManager rendering performance', () => {
         [0.99, false],
         [1, true],
         [2, true],
-        [4, true],
+        [3.99, true],
+        [4, false],
         [4.01, false]
-    ])('draws only inside the inclusive object time range at %s seconds', (currentTime, expectedDraw) => {
+    ])('draws from the start up to, not including, the end of the object time range at %s seconds', (currentTime, expectedDraw) => {
         const manager = makeManager();
         manager.timeline = {currentTime};
         manager.setTargetPosition = jest.fn();

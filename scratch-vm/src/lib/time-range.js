@@ -11,17 +11,21 @@
 const TIME_EPSILON = 1e-9;
 
 /**
- * Whether a time lies in a range. Both ends are included and reversed ends are swapped.
+ * Whether a time lies in a range. The start is included and the end is not, so ranges that meet
+ * (0 ~ 1 and 1 ~ 2) never both hold at the time they share. Reversed ends are swapped. A range whose
+ * ends are the same time holds at that time only.
  *
  * @param {number} time Current time in seconds.
  * @param {number} start Range start in seconds; may be infinite.
  * @param {number} end Range end in seconds; may be infinite.
- * @returns {boolean} True from the start through the end of the range.
+ * @returns {boolean} True from the start up to, but not including, the end of the range.
  */
 const isTimeInRange = (time, start, end) => {
     const minimum = Math.min(start, end);
     const maximum = Math.max(start, end);
-    return time >= minimum - TIME_EPSILON && time <= maximum + TIME_EPSILON;
+    if (time < minimum - TIME_EPSILON) return false;
+    if (maximum - minimum <= TIME_EPSILON) return time <= maximum + TIME_EPSILON;
+    return time < maximum - TIME_EPSILON;
 };
 
 /**

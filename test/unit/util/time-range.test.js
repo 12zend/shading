@@ -14,18 +14,45 @@ const forEachFrame = callback => {
 };
 
 describe('Shared time range', () => {
-    test('includes both ends and swaps reversed ends', () => {
+    test('includes the start, excludes the end and swaps reversed ends', () => {
         expect(isTimeInRange(1, 1, 2)).toBe(true);
-        expect(isTimeInRange(2, 1, 2)).toBe(true);
+        expect(isTimeInRange(1.999, 1, 2)).toBe(true);
+        expect(isTimeInRange(2, 1, 2)).toBe(false);
         expect(isTimeInRange(0.999, 1, 2)).toBe(false);
         expect(isTimeInRange(2.001, 1, 2)).toBe(false);
         expect(isTimeInRange(1.5, 2, 1)).toBe(true);
+        expect(isTimeInRange(2, 2, 1)).toBe(false);
         expect(isTimeInRange(1e9, 0, Infinity)).toBe(true);
+    });
+
+    test('a range whose ends are the same time holds at that time only', () => {
+        expect(isTimeInRange(1, 1, 1)).toBe(true);
+        expect(isTimeInRange(0.999, 1, 1)).toBe(false);
+        expect(isTimeInRange(1.001, 1, 1)).toBe(false);
+    });
+
+    test('ranges that meet never both hold on any frame, even under a time offset', () => {
+        const overlaps = [];
+        forEachFrame(time => {
+            OFFSETS.forEach(offset => {
+                const first = isWithinTimeWindow({start: offset, end: 1 + offset}, time);
+                const second = isWithinTimeWindow({start: 1 + offset, end: 2 + offset}, time);
+                if (first && second) overlaps.push({time, offset});
+                const firstWithin = isTimeWithin(time - offset, 0, 1);
+                const secondWithin = isTimeWithin(time - offset, 1, 2);
+                if (firstWithin && secondWithin) overlaps.push({time, offset, block: 'time within'});
+            });
+        });
+        expect(overlaps).toEqual([]);
+        // At the shared time the later range is the one shown.
+        expect(isWithinTimeWindow({start: 0, end: 1}, 1)).toBe(false);
+        expect(isWithinTimeWindow({start: 1, end: 2}, 1)).toBe(true);
     });
 
     test('treats floating-point noise at a boundary as the boundary', () => {
         expect(isTimeInRange(0.3, 0.1 + 0.2, 1)).toBe(true);
-        expect(isTimeInRange(0.1 + 0.2, 0, 0.3)).toBe(true);
+        expect(isTimeInRange(0.1 + 0.2, 0, 0.3)).toBe(false);
+        expect(isTimeInRange(0.1 + 0.2, 0.3, 1)).toBe(true);
         expect(getTimeRangeProgress(0.3, 0.1 + 0.2, 1)).toBe(0);
         expect(getTimeRangeProgress(0.1 + 0.2, 0, 0.3)).toBe(1);
     });
