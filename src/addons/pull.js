@@ -236,10 +236,6 @@ const generateManifestEntry = (id, manifest) => {
         result += 'import {clipboardSupported} from "../../environment";\n';
         result += 'if (!clipboardSupported) manifest.unsupported = true;\n';
     }
-    if (id === 'mediarecorder') {
-        result += 'import {mediaRecorderSupported} from "../../environment";\n';
-        result += 'if (!mediaRecorderSupported) manifest.unsupported = true;\n';
-    }
     result += 'export default manifest;\n';
     return result;
 };
@@ -331,7 +327,6 @@ const SKIP_MESSAGES = [
     'debugger/log-cloud-data-nan',
     'debugger/log-cloud-data-too-long',
     'editor-devtools/extension-description-not-for-addon',
-    'mediarecorder/added-by',
     'editor-theme3/@settings-name-sa-color',
     'editor-theme3/@settings-name-forums',
     'editor-theme3/@info-disablesMenuBar',

@@ -44,8 +44,6 @@
     "hide-flyout/@settings-select-toggle-category": "Kategorien klicken",
     "hide-flyout/@settings-select-toggle-cathover": "Kategorien hovern",
     "hide-flyout/@settings-select-toggle-hover": "Hover auf Palettenbereich",
-    "mediarecorder/@description": "Fügt eine Schaltfläche zur Menüleiste im Editor hinzu, mit der du die Bühne des Projekts aufnehmen kannst.",
-    "mediarecorder/@name": "Projektvideorekorder",
     "drag-drop/@description": "Lässt dich BIlder und Klänge vom Dateimanager zur Figuren-, Kostüm- und Klangliste ziehen. Du kannst auch Textdateien in Listen oder \"frage und warte\"-Felder ziehen.",
     "drag-drop/@name": "Drag and Drop-Unterstützung für Dateien",
     "drag-drop/@settings-name-use-hd-upload": "HD-Upload verwenden",

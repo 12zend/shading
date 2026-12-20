@@ -32,8 +32,6 @@
     "hide-flyout/@settings-select-toggle-category": "點擊類別時",
     "hide-flyout/@settings-select-toggle-cathover": "懸停在類別上",
     "hide-flyout/@settings-select-toggle-hover": "懸停在工具箱上",
-    "mediarecorder/@description": "在程式編輯頁上的工具列添加一個「開始錄影」的功能，讓你可以將專案運行的過程錄製下來。",
-    "mediarecorder/@name": "專案視頻錄製",
     "drag-drop/@description": "讓你可以把檔案直接拖入角色面板區然後直接上傳，當然，你還能將文字文件拖曳到文字輸入框裡。",
     "drag-drop/@name": "拖曳檔案上傳",
     "drag-drop/@settings-name-use-hd-upload": "使用高清圖片上傳",

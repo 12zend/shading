@@ -44,8 +44,6 @@
     "hide-flyout/@settings-select-toggle-category": "Op een categorie klikt",
     "hide-flyout/@settings-select-toggle-cathover": "Over de categorieën zweeft",
     "hide-flyout/@settings-select-toggle-hover": "Over het paletgebied zweeft",
-    "mediarecorder/@description": "Voegt een \"opname starten\"-knop toe aan de editortaakbalk die je het speelveld laat opnemen.",
-    "mediarecorder/@name": "Video's van project opnemen",
     "drag-drop/@description": "Laat je afbeeldingen en geluiden slepen van je bestandsverkenner in het spritevenster of kostuum-/geluidlijst. Je kunt ook tekstbestanden naar lijsten of naar \"vraag en wacht\"-invoeren slepen.",
     "drag-drop/@name": "Bestand slepen en neerzetten",
     "drag-drop/@settings-name-use-hd-upload": "Gebruik HD-uploads",

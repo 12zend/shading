@@ -31,8 +31,6 @@
     "hide-flyout/@settings-select-toggle-category": "Klikniesz na kategorię",
     "hide-flyout/@settings-select-toggle-cathover": "Najedziesz na kategorie",
     "hide-flyout/@settings-select-toggle-hover": "Najedziesz na listę bloków",
-    "mediarecorder/@description": "Dodaje przycisk \"Włącz nagrywania\" w panelu pozwalający nagrać scenę.",
-    "mediarecorder/@name": "Nagrywanie Video z projektu",
     "drag-drop/@description": "Pozwala przesuwać obrazy i dźwięki z Twojego managera plików do miejsca docelowego jak: lista duszków/kostiumów/dźwięków. W dodatku możesz przesuwać pliki tekstowe do pola \"Zapytaj i czekaj.\"",
     "drag-drop/@name": "Przeciągnij i upuść pliki",
     "drag-drop/@settings-name-use-hd-upload": "Użyj przesyłania HD",
