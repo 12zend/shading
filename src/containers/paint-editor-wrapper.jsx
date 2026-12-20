@@ -2,7 +2,8 @@ import PropTypes from 'prop-types';
 import React from 'react';
 import bindAll from 'lodash.bindall';
 import VM from 'scratch-vm';
-import PaintEditor from '../lib/tw-scratch-paint';
+import PaintEditor, {getPaper} from '../lib/tw-scratch-paint';
+import PaintViewSizeSync from '../lib/paint-view-size-sync';
 import styles from './paint-editor-theme.css';
 import {inlineSvgFonts, sanitizeSvg} from '@turbowarp/scratch-svg-renderer';
 import ErrorBoundaryHOC from '../lib/error-boundary-hoc.jsx';
@@ -26,9 +27,11 @@ class PaintEditorWrapper extends React.Component {
         };
         // Scale of the art board the paint editor was last rendered with; its exports are in that scale.
         this.artBoardScale = 1;
+        this.viewSizeSync = new PaintViewSizeSync(getPaper);
     }
     componentDidMount () {
         this.props.vm.runtime.fontManager.on('change', this.handleUpdateFonts);
+        this.viewSizeSync.update();
     }
     shouldComponentUpdate (nextProps, nextState) {
         return this.props.imageId !== nextProps.imageId ||
@@ -39,8 +42,12 @@ class PaintEditorWrapper extends React.Component {
             this.props.bitmapResolution !== nextProps.bitmapResolution ||
             this.state.fonts !== nextState.fonts;
     }
+    componentDidUpdate () {
+        this.viewSizeSync.update();
+    }
     componentWillUnmount () {
         this.props.vm.runtime.fontManager.off('change', this.handleUpdateFonts);
+        this.viewSizeSync.dispose();
     }
     handleUpdateFonts () {
         this.setState({

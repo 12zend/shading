@@ -8,6 +8,12 @@ const getRealScratchPaint = () => {
     return realScratchPaint;
 };
 
+// The paper.js scope scratch-paint draws with; scratch-paint imports this same module.
+const getPaper = () => {
+    const paper = require('@turbowarp/paper');
+    return paper.default || paper;
+};
+
 const PaintEditor = props => React.createElement(getRealScratchPaint().default, props);
 
 let hasSetupReducer = false;
@@ -24,5 +30,6 @@ const ScratchPaintReducer = (state, action) => {
 
 export {
     PaintEditor as default,
+    getPaper,
     ScratchPaintReducer
 };
