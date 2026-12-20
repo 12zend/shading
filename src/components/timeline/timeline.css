@@ -607,13 +607,15 @@
 }
 
 .settings-panel {
-    /* Placed on the window, not above the timeline: a low stage leaves too little room there. */
+    /* Centered on the window. There is no backdrop: the timeline stays usable, so dragging the playhead can
+       set the range while it is edited. */
     position: fixed;
-    top: calc($menu-bar-height + 0.5rem);
-    right: 0.5rem;
+    top: 50%;
+    left: 50%;
     z-index: $z-index-stage-header;
-    width: min(25rem, calc(100vw - 1rem));
-    max-height: calc(100vh - $menu-bar-height - 1rem);
+    width: min(30rem, calc(100vw - 2rem));
+    max-height: calc(100vh - 2rem);
+    transform: translate(-50%, -50%);
     box-sizing: border-box;
     overflow-y: auto;
     padding: 0.875rem;
@@ -623,9 +625,8 @@
     box-shadow: 0 12px 32px -8px $shadow, 0 2px 6px $shadow;
 }
 
-[dir="rtl"] .settings-panel {
-    right: auto;
-    left: 0.5rem;
+.settings-panel:focus {
+    outline: none;
 }
 
 .settings-heading span {
@@ -787,12 +788,7 @@
 }
 
 .settings-panel.shortcuts-panel {
-    top: 50%;
-    right: auto;
-    left: 50%;
     width: min(32rem, calc(100vw - 2rem));
-    max-height: calc(100vh - 2rem);
-    transform: translate(-50%, -50%);
 }
 
 .shortcut-groups {

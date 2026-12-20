@@ -6,9 +6,7 @@ import VM from 'scratch-vm';
 import SettingsPanel from '../../../src/components/timeline/settings-panel';
 import ShortcutsPanel from '../../../src/components/timeline/shortcuts-panel';
 import {Timeline} from '../../../src/components/timeline/timeline';
-
-// Shallow rendering leaves the panels closed; open the settings to see their fields.
-const settingsPanel = component => component.find(SettingsPanel).dive();
+import {beginTimelineTimeInput} from '../../../src/lib/timeline-time-input';
 
 describe('Timeline keyboard controls', () => {
     let component;
@@ -316,22 +314,14 @@ describe('Timeline keyboard controls', () => {
         expect(component.find(ShortcutsPanel)).toHaveLength(0);
     });
 
-    test('Ctrl+E toggles rendering settings', () => {
+    test('rendering settings are not on the timeline and Mod+E is left to them', () => {
         const event = makeEvent({ctrlKey: true, key: 'e'});
 
         instance.handleKeyDown(event);
 
-        expect(event.preventDefault).toHaveBeenCalled();
-        expect(instance.state.settingsOpen).toBe(true);
-    });
-
-    test('Ctrl+Enter in rendering settings starts the export', () => {
-        instance.handleToggleSettings();
-        const event = makeEvent({ctrlKey: true, key: 'Enter', stopPropagation: jest.fn()});
-
-        instance.handleSettingsKeyDown(event);
-
-        expect(manager.renderAndExportTimeline).toHaveBeenCalled();
+        expect(event.preventDefault).not.toHaveBeenCalled();
+        expect(component.find('button[aria-label="Rendering settings"]')).toHaveLength(0);
+        expect(component.find(SettingsPanel)).toHaveLength(0);
     });
 
     test('renders a scrollable ruler instead of a range input', () => {
@@ -442,117 +432,9 @@ describe('Timeline keyboard controls', () => {
         expect(instance.state.pixelsPerSecond).toBe(3.6);
         expect(component.find('button[aria-label="Zoom out timeline"]').prop('disabled')).toBe(true);
     });
-
-    test('Render / export applies settings and renders fresh frames before exporting', async () => {
-        component.setState({
-            draft: {
-                duration: '12',
-                exportFormat: 'mp4',
-                framerate: '24',
-                height: '1080',
-                rangeEnd: '12',
-                rangeStart: '0',
-                reuseFrames: false,
-                width: '1920'
-            },
-            settingsOpen: true
-        });
-
-        await instance.handleExport();
-
-        expect(manager.updateTimelineSettings).toHaveBeenCalledWith({
-            duration: 12,
-            exportFormat: 'mp4',
-            framerate: 24,
-            height: 1080,
-            rangeEnd: 12,
-            rangeStart: 0,
-            reuseFrames: false,
-            width: 1920
-        });
-        expect(manager.renderAndExportTimeline).toHaveBeenCalledWith({
-            end: 12,
-            format: 'mp4',
-            reuseFrames: false,
-            start: 0
-        });
-        expect(instance.state.exporting).toBe(false);
-    });
-
-    test('Render / export is available without pre-rendered frames', () => {
-        component.setState({
-            draft: Object.assign({}, instance.state.timeline),
-            settingsOpen: true
-        });
-
-        const exportButton = settingsPanel(component).find('button').filterWhere(button =>
-            button.text() === 'Render / export'
-        );
-
-        expect(exportButton).toHaveLength(1);
-        expect(exportButton.prop('disabled')).toBe(false);
-    });
-
-    test('rendering settings omit standalone frame actions', () => {
-        component.setState({
-            draft: Object.assign({}, instance.state.timeline),
-            settingsOpen: true
-        });
-
-        expect(settingsPanel(component).text()).not.toContain('Clear frames');
-        expect(settingsPanel(component).text()).not.toContain('Render frames');
-    });
-
-    test('a preset sets the size and frame rate, and editing those makes it custom', () => {
-        component.setState({
-            draft: Object.assign({}, instance.state.timeline),
-            settingsOpen: true
-        });
-        const edit = (name, value) => instance.handleDraftChange({target: {name, value}});
-        const getPreset = () => settingsPanel(component).find('select[name="preset"]').prop('value');
-
-        expect(getPreset()).toBe('custom');
-        edit('preset', 'final-4k');
-        expect(getPreset()).toBe('final-4k');
-        expect(instance.state.draft).toMatchObject({framerate: 30, height: 2160, width: 3840});
-        edit('rangeEnd', '5');
-        expect(getPreset()).toBe('final-4k');
-        edit('width', '1000');
-        expect(getPreset()).toBe('custom');
-        expect(instance.state.draft).toMatchObject({framerate: 30, height: 2160, width: '1000'});
-    });
-
-    test('rendering settings do not show the legacy Audio selector', () => {
-        component.setState({
-            draft: Object.assign({}, instance.state.timeline),
-            settingsOpen: true
-        });
-
-        expect(settingsPanel(component).find('select[name="sound"]')).toHaveLength(0);
-        expect(settingsPanel(component).find('label span')
-            .filterWhere(label => label.text() === 'Audio')).toHaveLength(0);
-    });
-
-    test('rendering settings preserve output resolution independently from the stage size', () => {
-        component.setState({
-            timeline: Object.assign({}, instance.state.timeline, {
-                height: 1080,
-                width: 1920
-            })
-        });
-
-        instance.handleToggleSettings();
-
-        expect(instance.state.draft.height).toBe(1080);
-        expect(instance.state.draft.width).toBe(1920);
-        expect(settingsPanel(component).text()).toContain('The stage stays at 480×360');
-    });
 });
 
-describe('Timeline time value editing', () => {
-    let component;
-    let instance;
-    let manager;
+describe('Timeline while a time value is edited', () => {
     const body = {};
 
     beforeAll(() => {
@@ -563,8 +445,8 @@ describe('Timeline time value editing', () => {
         delete global.document;
     });
 
-    beforeEach(() => {
-        component = shallow(
+    test('timeline shortcuts stay off and keyframe clicks keep the value focused', () => {
+        const component = shallow(
             <Timeline
                 customStageSize={{height: 360, width: 480}}
                 framerate={30}
@@ -572,58 +454,16 @@ describe('Timeline time value editing', () => {
             />,
             {disableLifecycleMethods: true}
         );
-        instance = component.instance();
-        manager = new EventEmitter();
+        const instance = component.instance();
+        const manager = new EventEmitter();
         manager.timeline = {currentTime: 2, duration: 10, playing: false, recording: false};
         manager.getTimelineState = () => Object.assign({}, manager.timeline);
-        manager.seekTimeline = jest.fn(seconds => {
-            manager.timeline.currentTime = Math.round(Math.max(0, Math.min(10, seconds)) * 30) / 30;
-            manager.emit('timelineChanged', manager.getTimelineState());
-        });
+        manager.seekTimeline = jest.fn();
         manager.pauseTimeline = jest.fn();
-        manager.playTimeline = jest.fn();
-        manager.updateTimelineSettings = jest.fn();
+        manager.addTimelineKeyframe = jest.fn();
         instance.manager = manager;
-        component.setState({
-            draft: Object.assign({}, instance.state.timeline, {rangeEnd: 8, rangeStart: 1}),
-            settingsOpen: true
-        });
-    });
-
-    afterEach(() => {
-        instance.endTimeInput();
-    });
-
-    const rangeStartInput = () => settingsPanel(component).find('input[name="rangeStart"]');
-
-    test('range start previews on the timeline, follows the playhead and restores it on blur', () => {
-        rangeStartInput().simulate('focus', {target: {name: 'rangeStart'}});
-        expect(manager.seekTimeline).toHaveBeenLastCalledWith(1);
-
-        rangeStartInput().simulate('change', {target: {name: 'rangeStart', type: 'number', value: '4'}});
-        expect(manager.seekTimeline).toHaveBeenLastCalledWith(4);
-
-        // Dragging the playhead writes its time into the draft.
-        manager.seekTimeline(6);
-        expect(instance.state.draft.rangeStart).toBe('6');
-
-        rangeStartInput().simulate('blur');
-        expect(manager.seekTimeline).toHaveBeenLastCalledWith(2);
-        expect(instance.state.draft.rangeStart).toBe('6');
-    });
-
-    test('Enter commits the range value by leaving the input', () => {
-        const target = {blur: jest.fn(), name: 'rangeEnd'};
-        const event = {key: 'Enter', metaKey: false, ctrlKey: false, preventDefault: jest.fn(), target};
-
-        settingsPanel(component).find('input[name="rangeEnd"]').simulate('keydown', event);
-
-        expect(event.preventDefault).toHaveBeenCalled();
-        expect(target.blur).toHaveBeenCalled();
-    });
-
-    test('timeline shortcuts stay off and keyframe clicks keep the value focused while editing', () => {
-        rangeStartInput().simulate('focus', {target: {name: 'rangeStart'}});
+        // The rendering settings dialog starts a session like this while range start or end is focused.
+        const session = beginTimelineTimeInput(manager, {read: () => '1', write: () => {}});
         manager.seekTimeline.mockClear();
 
         // Focus may sit on a non-text control (for example a keyframe marker) while the value is edited.
@@ -638,19 +478,9 @@ describe('Timeline time value editing', () => {
         instance.handleMarkerMouseDown(markerEvent);
         expect(markerEvent.preventDefault).toHaveBeenCalled();
 
-        instance.endTimeInput();
+        session.end();
         const idleMarkerEvent = {preventDefault: jest.fn(), stopPropagation: jest.fn()};
         instance.handleMarkerMouseDown(idleMarkerEvent);
         expect(idleMarkerEvent.preventDefault).not.toHaveBeenCalled();
-    });
-
-    test('closing the settings ends the range edit', () => {
-        rangeStartInput().simulate('focus', {target: {name: 'rangeStart'}});
-        manager.seekTimeline(5);
-
-        instance.handleSettingsKeyDown({key: 'Escape', stopPropagation: jest.fn()});
-
-        expect(manager.seekTimeline).toHaveBeenLastCalledWith(2);
-        expect(manager.listenerCount('timelineChanged')).toBe(0);
     });
 });

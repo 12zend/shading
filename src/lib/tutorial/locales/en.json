@@ -148,7 +148,7 @@
             "▶ plays and pauses (Space). ■ stops and goes back to 0 s (Shift+Space).",
             "Click or drag on the ruler to jump to any moment. The frame is rebuilt for that time right away.",
             "**Keyframe** marks an important time (K). Blocks can read it with `keyframe [1] time`.",
-            "⚙ opens the rendering settings, and **?** lists every keyboard shortcut."
+            "**?** lists every keyboard shortcut."
           ]
         },
         "The time shown here is the time that `easing` and `timer` use. Drag the playhead between 0 and 1.5 s to see the camera move frame by frame."
@@ -351,7 +351,7 @@
       "title": "Rendering",
       "body": [
         "When your animation is ready, render it into a video file.",
-        "Open the rendering settings with ⚙ on the timeline (or ⌘E / Ctrl+E)."
+        "Open the rendering settings with **Render** in the menu bar at the top (or ⌘E / Ctrl+E)."
       ]
     },
     "renderSettings": {

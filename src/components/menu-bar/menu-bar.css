@@ -88,6 +88,19 @@
     margin: 0;
 }
 
+/* A menu bar item that is a plain button (Render) looks like the dropdown labels next to it. */
+.menu-bar-button {
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}
+
+.menu-bar-button:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
 /* The block search field (find-bar addon) sits in the toolbar as a rounded search field. */
 .main-menu :global(.sa-find-input) {
     height: 1.625rem !important;

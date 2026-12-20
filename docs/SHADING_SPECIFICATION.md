@@ -301,9 +301,14 @@ PenFX は `penfx` extension として登録され、ツールボックス上で�
 - キーフレームの追加・削除
 - frame 単位の前後移動、先頭・末尾移動
 - タイムライン表示のズーム
+- キーボードショートカット（タイムライン右上の `?` ボタン、または `?` キーで一覧を表示）
+
+レンダリング設定はタイムラインではなく、メニューバーの「編集」の右にある **Render**（日本語表示では「レンダリング」）ボタンか Mod+E で開く。
+画面中央に出るダイアログで、次を設定して書き出す。背景を暗くせず、開いたままタイムラインを操作できる（範囲の値を編集中に再生ヘッドをドラッグすると、その時刻が値に入る）。
+
 - 720p preview、1080p final、4K final のプリセット
 - 書き出し範囲、解像度、FPS、形式、frame 再利用の設定
-- キーボードショートカット（タイムライン右上の `?` ボタン、または `?` キーで一覧を表示）
+- Apply で設定だけを保存し、Render / export で保存してからレンダリングと書き出しを行う。書き出し中に閉じても書き出しは続く
 
 キーボードショートカットは次のとおり。テキスト入力中は無効。修飾キーなしのキーは、何もフォーカスしていないときかタイムライン内の（テキスト入力以外の）要素にフォーカスがあるときに働く。シーク・キーフレーム操作は書き出し中は無効。`Mod` は macOS では ⌘、それ以外では Ctrl。
 
@@ -316,7 +321,7 @@ PenFX は `penfx` extension として登録され、ツールボックス上で�
 | `[` / `]` | 前 / 次のキーフレームへ移動して選択 |
 | K / Shift+K | 再生ヘッド位置にキーフレームを追加 / 選択中のキーフレームを削除 |
 | `+` / `-` / `0` / `\` | ズームイン / ズームアウト / 既定倍率 / 全体表示 |
-| Mod+E | レンダリング設定を開閉 |
+| Mod+E | レンダリング設定を開閉（エディターのどこからでも。書き出し中は開かない） |
 | Mod+Enter | レンダリング設定内で書き出しを開始 |
 | Mod+S / Mod+O | 保存 / コンピューターから読み込み |
 | `?` / Esc | ショートカット一覧を開閉 / パネルを閉じる |
@@ -597,7 +602,7 @@ MovieAssetManager が扱う主要な project JSON key は次のとおり。
 | `src/lib/tutorial/`、`src/components/shading-tutorial/` | 初回チュートリアルのページ、文言、ブロックの段階、表示 |
 | `scratch-vm/src/lib/object-animation.js` | 時間スコープ、`getEvaluationTime`（§15.1）、ローカル時間のスコープ |
 | `scratch-vm/src/lib/block-contributions.js` | プラグインが Objects・Simulation に追加するブロックの登録 |
-| `src/components/timeline/` | タイムライン。`timeline.jsx` が本体、`settings-panel.jsx` が書き出し設定、`shortcuts-panel.jsx` がショートカット一覧 |
+| `src/components/timeline/` | タイムライン。`timeline.jsx` が本体、`render-settings.jsx` がメニューバーから開くレンダリング設定ダイアログ（状態と書き出し）、`settings-panel.jsx` がその表示、`shortcuts-panel.jsx` がショートカット一覧 |
 | `scratch-vm/src/lib/simulation-blocks.js` | Simulation カテゴリ、ステップの実行、定義の収集とハッシュ |
 | `scratch-vm/src/lib/simulation/` | シミュレーションの状態、キャッシュ、補間、ハッシュ、シード付き乱数、ランタイム |
 | `scratch-render/src/pen-fx/engine.js` | 時間サンプリングの蓄積バッファー（`beginAccumulation` / `accumulateLayer` / `endAccumulation`） |

@@ -2088,6 +2088,7 @@
         "tw.viewOnScratch": "Scratchでプロジェクトを見る",
         "movie.menuBar.plugins": "プラグイン…",
         "movie.menuBar.tutorial": "チュートリアル",
+        "movie.menuBar.render": "レンダリング",
         "movie.gui.importPlugin": "プラグインを読み込む（.zip）",
         "movie.gui.pluginsTab": "プラグイン",
         "movie.soundTab.emptyTitle": "このスプライトに音を追加",

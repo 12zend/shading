@@ -5,13 +5,12 @@ import VM from 'scratch-vm';
 
 import installMovieAssetManager from '../../../scratch-vm/src/lib/movie-asset-manager';
 import formatTime from '../../lib/timecode';
-import {beginTimelineTimeInput, isEditingTimelineTimeInput} from '../../lib/timeline-time-input';
+import {isEditingTimelineTimeInput} from '../../lib/timeline-time-input';
 import {getWaveformPath, subscribeTimelineWaveform} from '../../lib/timeline-waveform';
 
-import {getShortcutKey, isModifierPressed, withModifier} from './shortcuts';
+import {getShortcutKey} from './shortcuts';
 
 import {
-    GearIcon,
     KeyframeAddIcon,
     KeyframeRemoveIcon,
     PauseIcon,
@@ -19,7 +18,6 @@ import {
     ZoomInIcon,
     ZoomOutIcon
 } from './icons.jsx';
-import SettingsPanel, {editDraft, getExportLabel} from './settings-panel.jsx';
 import ShortcutsPanel from './shortcuts-panel.jsx';
 import styles from './timeline.css';
 
@@ -51,13 +49,9 @@ class Timeline extends React.Component {
     constructor (props) {
         super(props);
         this.state = {
-            draft: null,
-            exporting: false,
-            exportError: '',
             pixelsPerSecond: DEFAULT_PIXELS_PER_SECOND,
             scrollLeft: 0,
             selectedKeyframeTime: null,
-            settingsOpen: false,
             shortcutsOpen: false,
             simulationRanges: [],
             viewportWidth: 0,
@@ -80,16 +74,8 @@ class Timeline extends React.Component {
         this.handlePlayPause = this.handlePlayPause.bind(this);
         this.handleStepFrame = this.handleStepFrame.bind(this);
         this.handleStop = this.handleStop.bind(this);
-        this.handleSettingsKeyDown = this.handleSettingsKeyDown.bind(this);
-        this.handleToggleSettings = this.handleToggleSettings.bind(this);
         this.handleToggleShortcuts = this.handleToggleShortcuts.bind(this);
         this.handleShortcutsKeyDown = this.handleShortcutsKeyDown.bind(this);
-        this.handleDraftChange = this.handleDraftChange.bind(this);
-        this.handleTimeInputBlur = this.handleTimeInputBlur.bind(this);
-        this.handleTimeInputFocus = this.handleTimeInputFocus.bind(this);
-        this.handleTimeInputKeyDown = this.handleTimeInputKeyDown.bind(this);
-        this.handleSaveSettings = this.handleSaveSettings.bind(this);
-        this.handleExport = this.handleExport.bind(this);
         this.handleMarkerMouseDown = this.handleMarkerMouseDown.bind(this);
         this.handleAddKeyframe = this.handleAddKeyframe.bind(this);
         this.handleDeleteKeyframe = this.handleDeleteKeyframe.bind(this);
@@ -136,7 +122,6 @@ class Timeline extends React.Component {
 
     componentWillUnmount () {
         this.unmounted = true;
-        this.endTimeInput();
         if (this.unsubscribeWaveform) this.unsubscribeWaveform();
         if (!this.manager) return;
         this.manager.removeListener('timelineChanged', this.handleTimelineChanged);
@@ -205,13 +190,8 @@ class Timeline extends React.Component {
         const isInteractiveControl = isFormControl || tagName === 'button' || tagName === 'a';
         const isEditingText = (isFormControl && !isTimelineScrubber) || Boolean(target && target.isContentEditable);
 
-        if (event.altKey) return;
-        if (event.ctrlKey || event.metaKey) {
-            if (!isModifierPressed(event) || event.shiftKey || key !== 'e') return;
-            event.preventDefault();
-            if (!this.state.timeline.recording) this.handleToggleSettings();
-            return;
-        }
+        // Mod+E (rendering settings) is handled by the render settings dialog.
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
 
         if (key === 'Escape') {
             if (this.state.shortcutsOpen) {
@@ -486,19 +466,6 @@ class Timeline extends React.Component {
         return ticks;
     }
 
-    handleSettingsKeyDown (event) {
-        if (event.key === 'Enter' && isModifierPressed(event)) {
-            event.preventDefault();
-            event.stopPropagation();
-            if (!this.state.timeline.recording && !this.state.exporting) this.handleExport();
-            return;
-        }
-        if (event.key !== 'Escape') return;
-        event.stopPropagation();
-        this.endTimeInput();
-        this.setState({settingsOpen: false});
-    }
-
     handleShortcutsKeyDown (event) {
         if (event.key !== 'Escape') return;
         event.stopPropagation();
@@ -506,99 +473,7 @@ class Timeline extends React.Component {
     }
 
     handleToggleShortcuts () {
-        this.setState(state => ({
-            settingsOpen: state.shortcutsOpen ? state.settingsOpen : false,
-            shortcutsOpen: !state.shortcutsOpen
-        }));
-    }
-
-    handleToggleSettings () {
-        if (this.state.settingsOpen) this.endTimeInput();
-        this.setState(state => {
-            if (state.settingsOpen) return {settingsOpen: false};
-            return {
-                draft: Object.assign({}, state.timeline),
-                settingsOpen: true,
-                shortcutsOpen: false
-            };
-        });
-    }
-
-    handleDraftChange (event) {
-        const property = event.target.name;
-        const value = event.target.type === 'checkbox' ? event.target.checked : event.target.value;
-        this.setState(state => ({draft: editDraft(state.draft, property, value)}));
-        if (this.timeInputSession && property === this.timeInputName) this.timeInputSession.preview(value);
-    }
-
-    // Range start and end preview on the timeline while they are edited, like block time values.
-    handleTimeInputFocus (event) {
-        const name = event.target.name;
-        this.endTimeInput();
-        this.timeInputName = name;
-        this.timeInputSession = beginTimelineTimeInput(this.manager, {
-            read: () => String(this.state.draft ? this.state.draft[name] : ''),
-            write: text => {
-                if (this.unmounted || !this.state.draft) return;
-                this.setState(state => ({draft: Object.assign({}, state.draft, {[name]: text})}));
-            }
-        });
-    }
-
-    handleTimeInputBlur () {
-        this.endTimeInput();
-    }
-
-    handleTimeInputKeyDown (event) {
-        if (event.key !== 'Enter' || isModifierPressed(event)) return;
-        event.preventDefault();
-        event.target.blur();
-    }
-
-    endTimeInput () {
-        if (this.timeInputSession) this.timeInputSession.end();
-        this.timeInputSession = null;
-        this.timeInputName = null;
-    }
-
-    applySettings (settings) {
-        this.manager.updateTimelineSettings({
-            duration: Number(settings.duration),
-            exportFormat: settings.exportFormat,
-            framerate: Number(settings.framerate),
-            height: Number(settings.height),
-            rangeEnd: Number(settings.rangeEnd),
-            rangeStart: Number(settings.rangeStart),
-            reuseFrames: settings.reuseFrames,
-            width: Number(settings.width)
-        });
-    }
-
-    handleSaveSettings () {
-        this.applySettings(this.state.draft);
-        this.endTimeInput();
-        this.setState({settingsOpen: false});
-    }
-
-    handleExport () {
-        const settings = this.state.draft || this.state.timeline;
-        this.applySettings(settings);
-        this.setState({exportError: '', exporting: true});
-        const finish = error => {
-            if (!this.unmounted) {
-                this.setState({
-                    exportError: error && error.message ? error.message : '',
-                    exporting: false
-                });
-            }
-        };
-        const singleFrame = settings.exportFormat === 'png-frame';
-        return this.manager.renderAndExportTimeline({
-            end: singleFrame ? this.state.timeline.currentTime : Number(settings.rangeEnd),
-            format: settings.exportFormat,
-            reuseFrames: settings.reuseFrames === true,
-            start: singleFrame ? this.state.timeline.currentTime : Number(settings.rangeStart)
-        }).then(() => finish(), finish);
+        this.setState(state => ({shortcutsOpen: !state.shortcutsOpen}));
     }
 
     // Volume wave of the sound blocks, drawn only for the visible part of a long timeline.
@@ -651,27 +526,6 @@ class Timeline extends React.Component {
                     this.timelineElement = element;
                 }}
             >
-                {this.state.settingsOpen && this.state.draft ? (
-                    <SettingsPanel
-                        busy={timeline.recording || this.state.exporting}
-                        draft={this.state.draft}
-                        error={this.state.exportError}
-                        exportLabel={getExportLabel(this.state.draft, {
-                            exporting: this.state.exporting,
-                            frameCount: timeline.frameCount,
-                            recording: timeline.recording
-                        })}
-                        stageSize={this.props.customStageSize}
-                        onApply={this.handleSaveSettings}
-                        onChange={this.handleDraftChange}
-                        onClose={this.handleToggleSettings}
-                        onExport={this.handleExport}
-                        onKeyDown={this.handleSettingsKeyDown}
-                        onTimeInputBlur={this.handleTimeInputBlur}
-                        onTimeInputFocus={this.handleTimeInputFocus}
-                        onTimeInputKeyDown={this.handleTimeInputKeyDown}
-                    />
-                ) : null}
                 {this.state.shortcutsOpen ? (
                     <ShortcutsPanel
                         onClose={this.handleToggleShortcuts}
@@ -715,17 +569,6 @@ class Timeline extends React.Component {
                             {formatTime(timeline.currentTime)}{' '}
                             <span>{'/ '}{formatTime(timeline.duration)}</span>
                         </output>
-                        <button
-                            aria-expanded={this.state.settingsOpen}
-                            aria-label="Rendering settings"
-                            className={classNames(styles.iconButton, {
-                                [styles.isActive]: this.state.settingsOpen
-                            })}
-                            disabled={timeline.recording}
-                            title={`Rendering settings (${withModifier('E')})`}
-                            type="button"
-                            onClick={this.handleToggleSettings}
-                        ><GearIcon /></button>
                         <button
                             aria-expanded={this.state.shortcutsOpen}
                             aria-label="Keyboard shortcuts"

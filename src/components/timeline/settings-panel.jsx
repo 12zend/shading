@@ -39,6 +39,7 @@ const SettingsPanel = ({
     onExport,
     onKeyDown,
     onTimeInputBlur,
+    panelRef,
     onTimeInputFocus,
     onTimeInputKeyDown,
     stageSize
@@ -46,7 +47,9 @@ const SettingsPanel = ({
     <div
         aria-label="Rendering settings"
         className={styles.settingsPanel}
+        ref={panelRef}
         role="dialog"
+        tabIndex={-1}
         onKeyDown={onKeyDown}
     >
         <div className={styles.settingsHeading}>
@@ -214,6 +217,7 @@ SettingsPanel.propTypes = {
     onTimeInputBlur: PropTypes.func.isRequired,
     onTimeInputFocus: PropTypes.func.isRequired,
     onTimeInputKeyDown: PropTypes.func.isRequired,
+    panelRef: PropTypes.func,
     stageSize: PropTypes.shape({
         height: PropTypes.number.isRequired,
         width: PropTypes.number.isRequired

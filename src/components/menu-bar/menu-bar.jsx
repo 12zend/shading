@@ -31,7 +31,12 @@ import CloudVariablesToggler from '../../containers/tw-cloud-toggler.jsx';
 import TWSaveStatus from './tw-save-status.jsx';
 import TWNews from './tw-news.jsx';
 
-import {openSettingsModal, openRestorePointModal} from '../../reducers/modals';
+import {
+    closeRenderSettings,
+    openRenderSettings,
+    openRestorePointModal,
+    openSettingsModal
+} from '../../reducers/modals';
 import {setPlayer} from '../../reducers/mode';
 import {
     autoUpdateProject,
@@ -160,6 +165,7 @@ class MenuBar extends React.Component {
             'handleClickPackager',
             'handleClickRestorePoints',
             'handleClickPlugins',
+            'handleClickRenderSettings',
             'handleClickTutorial',
             'handleClickShare',
             'handleKeyPress',
@@ -204,6 +210,13 @@ class MenuBar extends React.Component {
     handleClickPackager () {
         this.props.onClickPackager();
         this.props.onRequestCloseFile();
+    }
+    handleClickRenderSettings () {
+        if (this.props.renderSettingsOpen) {
+            this.props.onCloseRenderSettings();
+        } else {
+            this.props.onOpenRenderSettings();
+        }
     }
     handleClickPlugins () {
         const plugins = this.props.vm.shadingPlugins;
@@ -722,6 +735,26 @@ class MenuBar extends React.Component {
                                 </MenuSection>
                             </MenuBarMenu>
                         </MenuLabel>
+                        {this.props.isPlayerOnly ? null : (
+                            <button
+                                aria-expanded={this.props.renderSettingsOpen}
+                                aria-label="Rendering settings"
+                                className={classNames(styles.menuBarItem, styles.hoverable, styles.menuBarButton, {
+                                    [styles.active]: this.props.renderSettingsOpen
+                                })}
+                                title="Rendering settings and export"
+                                type="button"
+                                onClick={this.handleClickRenderSettings}
+                            >
+                                <span className={styles.menuLabelText}>
+                                    <FormattedMessage
+                                        defaultMessage="Render"
+                                        description="Menu bar button that opens the rendering settings and export"
+                                        id="movie.menuBar.render"
+                                    />
+                                </span>
+                            </button>
+                        )}
                     </div>
 
                     {this.props.canEditTitle ? (
@@ -865,6 +898,8 @@ MenuBar.propTypes = {
     onClickSaveAsCopy: PropTypes.func,
     onClickSettings: PropTypes.func,
     onClickSettingsModal: PropTypes.func,
+    onCloseRenderSettings: PropTypes.func,
+    onOpenRenderSettings: PropTypes.func,
     onProjectTelemetryEvent: PropTypes.func,
     onRequestCloseAbout: PropTypes.func,
     onRequestCloseEdit: PropTypes.func,
@@ -876,6 +911,7 @@ MenuBar.propTypes = {
     onStartSelectingFileUpload: PropTypes.func,
     projectId: PropTypes.string,
     projectTitle: PropTypes.string,
+    renderSettingsOpen: PropTypes.bool,
     settingsMenuOpen: PropTypes.bool,
     showSaveFilePicker: PropTypes.func,
     showComingSoon: PropTypes.bool,
@@ -905,6 +941,7 @@ const mapStateToProps = state => {
         isShowingProject: getIsShowingProject(loadingState),
         locale: state.locales.locale,
         projectTitle: state.scratchGui.projectTitle,
+        renderSettingsOpen: state.scratchGui.modals.renderSettings,
         settingsMenuOpen: settingsMenuOpen(state),
         username: user ? user.username : null,
         vm: state.scratchGui.vm
@@ -924,6 +961,8 @@ const mapDispatchToProps = dispatch => ({
     onRequestCloseAbout: () => dispatch(closeAboutMenu()),
     onClickRestorePoints: () => dispatch(openRestorePointModal()),
     onClickSettings: () => dispatch(openSettingsMenu()),
+    onCloseRenderSettings: () => dispatch(closeRenderSettings()),
+    onOpenRenderSettings: () => dispatch(openRenderSettings()),
     onClickSettingsModal: () => {
         dispatch(closeEditMenu());
         dispatch(openSettingsModal());
