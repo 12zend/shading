@@ -111,13 +111,18 @@ VM ごとに 1 個の `MovieAssetManager` を持つ。主な責務は次のと�
 
 | Opcode | 表示内容・役割 |
 | --- | --- |
-| `objects_clear` | 描画済みの内容をすべて消す |
+| `objects_clear` | 描画済みの内容と、置いたライトをすべて消す |
 | `objects_drawSprite` | 現在のスプライトを描画する |
 | `objects_draw` | `layer`（レイヤー）ブロック。コスチューム、コスチュームグループ、ビデオ、テキスト、モデルを描画し、音声を再生する |
 | `objects_shape` | 多角形・星・曲線星・花形などの手続き型シェイプを描画。`objects_draw` の直下に表示 |
 | `objects_arc` | 円弧を描画。`objects_draw` の直下に表示 |
 | `objects_circularSegment` | 円弧セグメントを描画。`objects_draw` の直下に表示 |
 | `objects_line` | 3D 座標間の線分を描画。`objects_draw` の直下に表示 |
+| `objects_ambientLight` | 環境光。以降に描くモデルを全方向から一様に照らす（§7.4） |
+| `objects_directionalLight` | 平行光源。`position` から `target` へ向かう方向の光で照らす |
+| `objects_pointLight` | 点光源。`position` から全方向を照らす |
+| `objects_spotLight` | スポットライト。`position` から `target` へ円錐状に照らす |
+| `objects_clearLights` | それまでに置いたライトをすべて消す |
 | `objects_grouping` | サブスタックを 1 つのグループ（独立した描画レイヤー）として評価する C ブロック |
 | `objects_bake` | サブスタックを 1 枚のレイヤーに描画し、そのレイヤーを 1 つの Draw として描く |
 | `objects_transform` | 位置、アンカー、回転、XYZ スケールをサブスタックへ適用 |
@@ -412,6 +417,7 @@ frame graph は Scene、Draw、Group、Composite、Transform ノードで構成�
 - Camera カテゴリでカメラを操作する。
 - Objects の `draw` で `model` 資産を選択し、位置・回転・スケール・frame を指定する。
 - Objects の `scene` で複数のモデル／オブジェクトを同じ深度バッファにまとめる。
+- Objects のライトブロックでモデルを照らす。
 - Model タブでモデルの追加、プレビュー、モーション／ポーズの選択を行う。
 
 ### 7.2 モデル資産
@@ -427,11 +433,39 @@ frame graph は Scene、Draw、Group、Composite、Transform ノードで構成�
 
 モデルは表示用に中心位置を正規化し、最大寸法を基準サイズへ合わせる。モデルの GPU オブジェクトは asset ID 単位でキャッシュし、削除・置換時に破棄する。
 
-### 7.3 カメラとライトの既定
+### 7.3 カメラの既定
 
 - ステージ既定サイズは 480×360。
 - 既定 focal length はステージ幅を基準に計算する。
-- ライトは既定の studio light だけを使う。ライトを追加するブロックはない。
+
+### 7.4 ライト
+
+ライトが 1 つも無いとき、モデルは陰影を付けず、素材の色とテクスチャのまま描く。ライトを 1 つでも置くと、以降のモデルは置いたライトだけで照らされる（隠れた補助光は無く、光の当たらない面は黒になる）。
+
+ライトが効く範囲:
+
+- ライトは、同じ frame でそれより後に描くモデルを照らす。Camera と同じく、描画ごとにその時点のライトを記録するため、後から置いたライトは描画済みのモデルを変えない。別のスプライトが後で描くモデルも照らす。
+- `objects_scene` の中に置いたライトは、置いた位置によらずそのシーン全体を照らし、シーンの外には残らない。シーンの前に置いたライトもシーンを照らす。
+- frame の評価はライトが無い状態から始まる。`render frame` に毎回ライトを置いても累積しない。`objects_clearLights` と `objects_clear` も置いたライトを消す。`render frame` 以外の `forever` などで繰り返し置くときは、どちらかで先に消す。
+- モーションブラーやエコーの中のライトは、サンプルごとに置き直す。
+- `objects_transform` の中に置くと、`position` と `target` に移動・回転・スケールが掛かる。`transform` を抜けた後もライトは残る。
+- 照らすのは 3D モデルだけで、コスチューム・テキスト・ビデオ・シェイプは照らさず、影も落とさない。
+
+入力:
+
+| 入力 | 内容 |
+| --- | --- |
+| `PX`、`PY`、`PZ` | 光源のワールド位置。平行光源では `target` への向きだけを使う |
+| `TX`、`TY`、`TZ` | 光を向ける位置。既定値はレイヤーの既定位置 `0, 0, 480` |
+| `COLOR` | 光の色 |
+| `INTENSITY` | 強さ（%）。`100` で、光に正対する面が素材の色どおりになる。`100` の白い環境光はモデルを素材の色どおりに照らす |
+| `RADIUS` | 光が届く距離。強さは光源から直線的に弱まり、この距離で 0 になる。`0` は距離で弱まらない |
+| `ANGLE` | スポットライトの円錐全体の角度（度、最大 170） |
+| `SOFTNESS` | スポットライトの縁のぼかし（%） |
+| `SHADOW` | 影の濃さ（%）。`0` は影なし。影はモデル自身と、同じ `objects_scene` にあるモデルの間に落ちる |
+
+- 置けるライトは 32 個まで（超えた分は無視する）。影を落とすのは先に置いた 4 個まで。
+- モデルの法線マップ、粗さ、発光は反映する。金属の質感は、映り込む周囲が無く黒くなるため、非金属として計算する。PMX の環境色（ambient）は発光として扱わない。
 
 ## 8. メディア資産
 
@@ -581,6 +615,7 @@ MovieAssetManager が扱う主要な project JSON key は次のとおり。
 | `src/lib/movie-block-definitions.js` | Camera・Events・Operators などに追加したブロックの ScratchBlocks 定義 |
 | `src/lib/object-media.js` | draw ブロックの素材の一覧・保存・読み込み・削除 |
 | `src/lib/object-media-picker.js` | 素材・フォント選択のドロップダウン |
+| `src/lib/object-light-blocks-ui.js` | ライトブロックの ScratchBlocks 定義 |
 | `src/lib/object-block-rows.js` | 複数行ブロックのレイアウト |
 | `scratch-vm/src/lib/movie-asset-manager.js` | MovieAssetManager の状態と初期化 |
 | `scratch-vm/src/lib/movie-asset-manager-state.js` | MovieAssetManager が持つ状態の一覧と初期値 |
@@ -591,6 +626,7 @@ MovieAssetManager が扱う主要な project JSON key は次のとおり。
 | `scratch-vm/src/lib/movie-asset-manager-media.js` | ビデオ、フォント、コスチューム、テキスト |
 | `scratch-vm/src/lib/movie-asset-manager-assets.js` | モデル、モーション、資産 cache |
 | `scratch-vm/src/lib/movie-asset-manager-object.js` | Objects の描画と scene capture |
+| `scratch-vm/src/lib/movie-asset-manager-lights.js` | 置いたライトの状態とシーンごとの範囲 |
 | `scratch-vm/src/lib/movie-asset-manager-render-export.js` | 書き出しの進行、frame の取り込み、音声の decode、MP4、WebM、PNG、WAV のエンコード |
 | `scratch-vm/src/lib/movie-asset-manager-sound.js` | 音声ブロック、プレビューの音声再生、書き出し用の音声イベントの記録 |
 | `scratch-vm/src/lib/movie-audio-mix.js` | 書き出す音声 clip の時刻合わせ、結合、ミックス |
@@ -607,7 +643,7 @@ MovieAssetManager が扱う主要な project JSON key は次のとおり。
 | `scratch-vm/src/lib/simulation/` | シミュレーションの状態、キャッシュ、補間、ハッシュ、シード付き乱数、ランタイム |
 | `scratch-render/src/pen-fx/engine.js` | 時間サンプリングの蓄積バッファー（`beginAccumulation` / `accumulateLayer` / `endAccumulation`） |
 
-関連する検証コードは `test/unit/util/tutorial-blocks.test.js`、`test/unit/util/tutorial-steps.test.js`、`test/unit/components/shading-tutorial.test.jsx`、`test/unit/util/movie-project-roundtrip.test.js`、`test/unit/util/pen-fx-custom-shaders.test.js`、`test/unit/util/object-blocks.test.js`、`test/unit/util/movie-asset-manager.test.js`、`test/unit/components/timeline.test.jsx` にある。
+関連する検証コードは `test/unit/util/tutorial-blocks.test.js`、`test/unit/util/tutorial-steps.test.js`、`test/unit/components/shading-tutorial.test.jsx`、`test/unit/util/movie-project-roundtrip.test.js`、`test/unit/util/pen-fx-custom-shaders.test.js`、`test/unit/util/object-blocks.test.js`、`test/unit/util/lights.test.js`、`test/unit/util/movie-asset-manager.test.js`、`test/unit/components/timeline.test.jsx` にある。
 
 ## 14. シミュレーション
 

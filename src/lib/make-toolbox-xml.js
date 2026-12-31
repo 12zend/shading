@@ -510,6 +510,43 @@ const proceduralShapeBlocks = function () {
     ];
 };
 
+const lightBlocks = function () {
+    const number = (name, value) => (
+        `<value name="${name}"><shadow type="math_number"><field name="NUM">${value}</field></shadow></value>`
+    );
+    const vector = (prefix, [x, y, z]) => (
+        `${number(`${prefix}X`, x)}${number(`${prefix}Y`, y)}${number(`${prefix}Z`, z)}`
+    );
+    const light = intensity => (`
+        <value name="COLOR"><shadow type="colour_picker"><field name="COLOUR">#ffffff</field></shadow></value>
+        ${number('INTENSITY', intensity)}
+    `);
+    // Lights point at where a layer is by default.
+    const target = vector('T', [0, 0, 480]);
+    return `
+        <block type="objects_ambientLight">
+            ${light(30)}
+        </block>
+        <block type="objects_directionalLight">
+            ${vector('P', [-200, 300, 100])}
+            ${target}
+            ${light(100)}${number('SHADOW', 0)}
+        </block>
+        <block type="objects_pointLight">
+            ${vector('P', [150, 150, 300])}
+            ${number('RADIUS', 0)}
+            ${light(100)}${number('SHADOW', 0)}
+        </block>
+        <block type="objects_spotLight">
+            ${vector('P', [0, 250, 200])}
+            ${target}
+            ${number('ANGLE', 40)}${number('SOFTNESS', 50)}${number('RADIUS', 0)}
+            ${light(100)}${number('SHADOW', 0)}
+        </block>
+        <block type="objects_clearLights"/>
+    `;
+};
+
 const objectsCategoryColours = {colour: '#4968D4', secondaryColour: '#334A99'};
 
 const objects = function (costumeName, locale) {
@@ -544,6 +581,7 @@ const objects = function (costumeName, locale) {
             ${number('T1', 0)}${number('T2', 'Infinity')}
         </block>
         ${proceduralShapeBlocks().join('\n')}
+        ${lightBlocks()}
         <block type="objects_grouping"/>
         <block type="objects_scene"/>
         <block type="objects_bake"/>

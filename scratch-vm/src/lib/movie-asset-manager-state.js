@@ -33,6 +33,10 @@ const createManagerState = () => ({
     flatDepthVersion: 0,
     projectionBatchDepth: 0,
 
+    // Lights for the models drawn next, or null (see movie-asset-manager-lights.js), and how many scenes are open.
+    lights: null,
+    lightSceneDepth: 0,
+
     // Frame graph and frame transactions.
     frameGraphCameraSnapshot: null,
     frameGraphCameraSnapshotVersion: -1,

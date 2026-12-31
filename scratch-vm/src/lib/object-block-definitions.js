@@ -15,6 +15,12 @@ const numberArgument = defaultValue => ({type: ArgumentType.NUMBER, defaultValue
 const POSITION_ARGUMENTS = {PX: numberArgument(0), PY: numberArgument(0), PZ: numberArgument(480)};
 const ROTATION_ARGUMENTS = {RX: numberArgument(0), RY: numberArgument(0), RZ: numberArgument(0)};
 const SCALE_ARGUMENTS = {SX: numberArgument(1), SY: numberArgument(1), SZ: numberArgument(1)};
+// Lights point at where a layer is by default.
+const LIGHT_TARGET_ARGUMENTS = {TX: numberArgument(0), TY: numberArgument(0), TZ: numberArgument(480)};
+const lightArguments = intensity => ({
+    COLOR: {type: ArgumentType.COLOR, defaultValue: '#ffffff'},
+    INTENSITY: numberArgument(intensity)
+});
 const TIME_RANGE_ARGUMENTS = {T1: numberArgument(0), T2: numberArgument(Infinity)};
 
 /**
@@ -157,6 +163,79 @@ const getObjectBlockDefinitions = translate => [
             OPACITY: numberArgument(100),
             ...TIME_RANGE_ARGUMENTS
         }
+    },
+    {
+        opcode: 'ambientLight',
+        blockType: BlockType.COMMAND,
+        text: translate(
+            'ambient light color: [COLOR] intensity: [INTENSITY] %',
+            '環境光 color: [COLOR] intensity: [INTENSITY] %'
+        ),
+        arguments: lightArguments(30)
+    },
+    {
+        opcode: 'directionalLight',
+        blockType: BlockType.COMMAND,
+        text: translate(
+            'directional light position x: [PX] y: [PY] z: [PZ] target x: [TX] y: [TY] z: [TZ] ' +
+                    'color: [COLOR] intensity: [INTENSITY] % shadow: [SHADOW] %',
+            '平行光源 position x: [PX] y: [PY] z: [PZ] target x: [TX] y: [TY] z: [TZ] ' +
+                    'color: [COLOR] intensity: [INTENSITY] % shadow: [SHADOW] %'
+        ),
+        arguments: {
+            PX: numberArgument(-200),
+            PY: numberArgument(300),
+            PZ: numberArgument(100),
+            ...LIGHT_TARGET_ARGUMENTS,
+            ...lightArguments(100),
+            SHADOW: numberArgument(0)
+        }
+    },
+    {
+        opcode: 'pointLight',
+        blockType: BlockType.COMMAND,
+        text: translate(
+            'point light position x: [PX] y: [PY] z: [PZ] radius: [RADIUS] ' +
+                    'color: [COLOR] intensity: [INTENSITY] % shadow: [SHADOW] %',
+            '点光源 position x: [PX] y: [PY] z: [PZ] radius: [RADIUS] ' +
+                    'color: [COLOR] intensity: [INTENSITY] % shadow: [SHADOW] %'
+        ),
+        arguments: {
+            PX: numberArgument(150),
+            PY: numberArgument(150),
+            PZ: numberArgument(300),
+            RADIUS: numberArgument(0),
+            ...lightArguments(100),
+            SHADOW: numberArgument(0)
+        }
+    },
+    {
+        opcode: 'spotLight',
+        blockType: BlockType.COMMAND,
+        text: translate(
+            'spot light position x: [PX] y: [PY] z: [PZ] target x: [TX] y: [TY] z: [TZ] ' +
+                    'angle: [ANGLE] softness: [SOFTNESS] % radius: [RADIUS] ' +
+                    'color: [COLOR] intensity: [INTENSITY] % shadow: [SHADOW] %',
+            'スポットライト position x: [PX] y: [PY] z: [PZ] target x: [TX] y: [TY] z: [TZ] ' +
+                    'angle: [ANGLE] softness: [SOFTNESS] % radius: [RADIUS] ' +
+                    'color: [COLOR] intensity: [INTENSITY] % shadow: [SHADOW] %'
+        ),
+        arguments: {
+            PX: numberArgument(0),
+            PY: numberArgument(250),
+            PZ: numberArgument(200),
+            ...LIGHT_TARGET_ARGUMENTS,
+            ANGLE: numberArgument(40),
+            SOFTNESS: numberArgument(50),
+            RADIUS: numberArgument(0),
+            ...lightArguments(100),
+            SHADOW: numberArgument(0)
+        }
+    },
+    {
+        opcode: 'clearLights',
+        blockType: BlockType.COMMAND,
+        text: translate('clear lights', 'ライトを消す')
     },
     {
         opcode: 'grouping',

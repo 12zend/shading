@@ -614,6 +614,7 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
 
     clear () {
         vm.runtime.movieDrawing.clear();
+        this.clearLights();
     }
 
     drawSprite (args, util) {
@@ -711,6 +712,48 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
             thickness: args.THICKNESS,
             width: 100
         });
+    }
+
+    addLight (type, args, util) {
+        const manager = this.runtime.movieAssetManager;
+        if (!manager || typeof manager.addLight !== 'function') return;
+        // Transform blocks around a light move it and what it points at, as they move both ends of a line.
+        const {position1, position2} = applyObjectTransforms({
+            position1: {x: args.PX, y: args.PY, z: args.PZ},
+            position2: {x: args.TX, y: args.TY, z: args.TZ}
+        }, util && util.thread && util.thread.objectTransformStack);
+        manager.addLight({
+            type,
+            angle: args.ANGLE,
+            color: args.COLOR,
+            intensity: args.INTENSITY,
+            position: position1,
+            radius: args.RADIUS,
+            shadow: args.SHADOW,
+            softness: args.SOFTNESS,
+            target: position2
+        });
+    }
+
+    ambientLight (args, util) {
+        this.addLight('ambient', args, util);
+    }
+
+    directionalLight (args, util) {
+        this.addLight('directional', args, util);
+    }
+
+    pointLight (args, util) {
+        this.addLight('point', args, util);
+    }
+
+    spotLight (args, util) {
+        this.addLight('spot', args, util);
+    }
+
+    clearLights () {
+        const manager = this.runtime.movieAssetManager;
+        if (manager && typeof manager.clearLights === 'function') manager.clearLights();
     }
 
     transform (args, util) {
@@ -853,7 +896,11 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
             runBranchOfBlock(this.runtime, sampleContext(reference), util);
             return;
         }
+        const manager = this.runtime.movieAssetManager;
+        const {lights} = manager;
         for (const sample of samples) {
+            // Every sample places the lights of the substack again.
+            manager.lights = lights;
             const sampleNode = this.createFrameGraphNode(FRAME_GRAPH_NODE_TYPES.GROUP, {
                 sample: {
                     operation: sample.operation,
@@ -980,15 +1027,16 @@ const createObjectBlocksClass = vm => class ObjectBlocks {
             sceneKind: 'objects',
             target: context.target
         }, context);
+        const collectDraws = () => runGroupingBranch(this.runtime, context, 1);
         if (node) {
             context.objectFrameGraphParent = node;
-            runGroupingBranch(this.runtime, context, 1);
+            node.lights = manager.withSceneLights(collectDraws);
             return;
         }
         const capture = manager.createObjectSceneCapture(context.target);
         if (!capture) return;
         context.objectSceneCapture = capture;
-        runGroupingBranch(this.runtime, context, 1);
+        capture.lights = manager.withSceneLights(collectDraws);
         trackPendingDraw(manager.renderObjectScene(context.target, capture), util, manager);
     }
 };

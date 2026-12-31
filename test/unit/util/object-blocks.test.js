@@ -74,32 +74,45 @@ const makeGroupingHarness = onStep => {
 };
 
 describe('Objects blocks', () => {
-    test('styles the legacy lighting opcodes as Objects blocks', () => {
-        const ScratchBlocks = {Blocks: {}};
-        installObjectBlockDefinitions(ScratchBlocks, {runtime: {}});
+    test('lays light blocks out in rows and gives percentages a unit', () => {
+        const ScratchBlocks = {BlockSvg: {}, Blocks: {}, OUTPUT_SHAPE_SQUARE: 3};
+        installObjectBlockDefinitions(ScratchBlocks, {getLocale: () => 'ja', runtime: {}});
+        const inputs = [];
+        const addInput = name => {
+            const input = {name, labels: []};
+            input.appendField = label => {
+                input.labels.push(label);
+                return input;
+            };
+            inputs.push(input);
+            return input;
+        };
+        const block = {
+            appendDummyInput: addInput,
+            appendValueInput: addInput,
+            getInput: name => inputs.find(input => input.name === name)
+        };
+        ['setColour', 'setInputsInline', 'setNextStatement', 'setOutputShape', 'setPreviousStatement']
+            .forEach(name => {
+                block[name] = jest.fn();
+            });
 
-        ['looks_clearlight', 'looks_addpointlight', 'looks_addlight'].forEach(opcode => {
-            const block = {jsonInit: jest.fn()};
-            ScratchBlocks.Blocks[opcode].init.call(block);
-            expect(block.jsonInit).toHaveBeenCalledWith(expect.objectContaining({
-                category: 'Objects',
-                colour: PRIMARY,
-                colourSecondary: SECONDARY,
-                colourTertiary: TERTIARY
-            }));
-        });
+        ScratchBlocks.Blocks.objects_spotLight.init.call(block);
+
+        expect(inputs[0].labels).toEqual(['スポットライト']);
+        expect(inputs.slice(1).map(input => input.name)).toEqual([
+            'PX', 'PY', 'PZ', 'TX', 'TY', 'TZ', 'ANGLE', 'SOFTNESS', 'RADIUS', 'COLOR', 'INTENSITY', 'SHADOW'
+        ]);
+        expect(inputs.filter(input => input.objectStartRow_).map(input => input.name))
+            .toEqual(['PX', 'TX', 'ANGLE', 'COLOR']);
+        expect(block.getInput('SHADOW').labels).toEqual(['shadow:', '%']);
+        expect(block.setColour).toHaveBeenCalledWith(PRIMARY, SECONDARY, TERTIARY);
     });
 
     test('localizes Object block definitions in Japanese mode', () => {
         const ScratchBlocks = {Blocks: {}};
         const vm = {getLocale: () => 'ja', runtime: {}};
         installObjectBlockDefinitions(ScratchBlocks, vm);
-
-        const legacyBlock = {jsonInit: jest.fn()};
-        ScratchBlocks.Blocks.looks_clearlight.init.call(legacyBlock);
-        expect(legacyBlock.jsonInit).toHaveBeenCalledWith(expect.objectContaining({
-            category: 'レイヤー'
-        }));
 
         const groupingBlock = {jsonInit: jest.fn()};
         ScratchBlocks.Blocks.objects_grouping.init.call(groupingBlock);
@@ -633,8 +646,9 @@ describe('Objects blocks', () => {
         }));
 
         expect(info.blocks.map(blockInfo => blockInfo.opcode)).toEqual([
-            'clear', 'drawSprite', 'draw', 'shape', 'arc', 'circularSegment', 'line', 'grouping', 'scene', 'bake',
-            'transform', 'localTime', 'motionBlur', 'echo', 'composite', 'keyframeTime', 'timeWithin', 'pass'
+            'clear', 'drawSprite', 'draw', 'shape', 'arc', 'circularSegment', 'line',
+            'ambientLight', 'directionalLight', 'pointLight', 'spotLight', 'clearLights',
+            'grouping', 'scene', 'bake', 'transform', 'localTime', 'motionBlur', 'echo', 'composite', 'keyframeTime', 'timeWithin', 'pass'
         ]);
         expect(Object.keys(info.blocks.find(block => block.opcode === 'draw').arguments)).toEqual([
             'SOURCE', 'ASSET', 'TEXT', 'ITALIC', 'COLOR', 'VIDEO_MODE', 'FRAME', 'SPEED', 'VOLUME',
@@ -1393,6 +1407,7 @@ describe('Objects blocks', () => {
         const target = {id: 'sprite', blocks: blocksContainer};
         const manager = {
             createObjectSceneCapture: jest.fn(() => capture),
+            withSceneLights: collectDraws => collectDraws(),
             renderObjectScene: jest.fn(() => pending),
             runWithoutWaiting: jest.fn()
         };
@@ -1536,6 +1551,7 @@ describe('Objects blocks', () => {
         const capture = {entries: [], targetId: target.id};
         runtime.movieAssetManager = {
             createObjectSceneCapture: jest.fn(() => capture),
+            withSceneLights: collectDraws => collectDraws(),
             renderObjectScene: jest.fn(),
             runWithoutWaiting: jest.fn()
         };

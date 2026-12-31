@@ -12,10 +12,15 @@ const SHADING_PROJECT_VERSION = '1.18.0';
 const MOVIE_ASSET_BLOCKS = [
     'event_initialize',
     'event_renderframe',
+    'objects_ambientLight',
     'objects_bake',
+    'objects_clearLights',
     'objects_composite',
+    'objects_directionalLight',
     'objects_draw',
+    'objects_pointLight',
     'objects_shape',
+    'objects_spotLight',
     'objects_arc',
     'objects_circularSegment',
     'objects_keyframeTime',
@@ -64,7 +69,12 @@ const MOVIE_3D_BLOCKS = [
     'motion_setrotationorder',
     'motion_setscale',
     'motion_setz',
+    'objects_ambientLight',
+    'objects_clearLights',
+    'objects_directionalLight',
     'objects_draw',
+    'objects_pointLight',
+    'objects_spotLight',
     'objects_transform',
     'objects_scene'
 ];

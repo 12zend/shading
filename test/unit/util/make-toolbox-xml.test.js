@@ -60,9 +60,10 @@ describe('Movie toolbox categories', () => {
             .toBeLessThan(toolbox.indexOf('<block type="objects_bake"/>'));
         expect(toolbox.indexOf('<block type="objects_bake"/>'))
             .toBeLessThan(toolbox.indexOf('<block type="objects_transform">'));
-        expect(toolbox).not.toContain('<block type="looks_clearlight"/>');
-        expect(toolbox).not.toContain('<block type="looks_addpointlight">');
-        expect(toolbox).not.toContain('<block type="looks_addlight">');
+        ['ambientLight', 'directionalLight', 'pointLight', 'spotLight'].forEach(opcode => {
+            expect(toolbox).toContain(`<block type="objects_${opcode}">`);
+        });
+        expect(toolbox).toContain('<block type="objects_clearLights"/>');
         expect(toolbox).toContain('<block type="objects_timeWithin">');
         expect(toolbox).toContain('<block type="objects_keyframeTime">');
         expect(toolbox.indexOf('<block type="objects_grouping"/>'))

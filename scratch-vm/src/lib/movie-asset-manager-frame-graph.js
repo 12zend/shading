@@ -228,6 +228,7 @@ const MovieAssetManagerFrameGraphMethods = {
     discardFrameGraph () {
         if (this.frameGraphRenderer) this.frameGraphRenderer.discardFrame();
         this.frameGraphCollectionParents.length = 0;
+        this.clearLights();
         this.cancelPendingObjectDraws();
         if (typeof this.invalidateDepthResources === 'function') this.invalidateDepthResources();
         this.frameGraphRenderPromise = null;
@@ -367,6 +368,7 @@ const MovieAssetManagerFrameGraphMethods = {
         if (!first || !first.target) return;
         const capture = this.createObjectSceneCapture(first.target, first.camera);
         if (!capture) return;
+        capture.lights = context && context.lights;
         capture.entries = draws.map(draw => ({
             ...draw.configuration,
             movieDrawKind: draw.drawKind
@@ -524,8 +526,10 @@ const MovieAssetManagerFrameGraphMethods = {
             const analysis = {barrier: null};
             const draws = this.collectFrameGraphThreeDraws(node, context.transforms, [], analysis);
             if (!draws && analysis.barrier) this.reportFrameGraphSceneBarrier(node, analysis.barrier);
-            return draws && draws.length ? this.executeFrameGraphDrawBatch(draws, context, node) :
-                this.executeFrameGraphChildren(node, context);
+            // The draws of a scene share its lights, also when they have to be drawn one by one.
+            const sceneContext = 'lights' in context ? context : {...context, lights: node.lights};
+            return draws && draws.length ? this.executeFrameGraphDrawBatch(draws, sceneContext, node) :
+                this.executeFrameGraphChildren(node, sceneContext);
         }
         if (node.sceneKind === 'camera') {
             const cameraRender = this.executeWithFrameGraphCamera(node.camera, () => (
@@ -563,7 +567,8 @@ const MovieAssetManagerFrameGraphMethods = {
             if (node.drawKind === 'shape') {
                 return this.drawShapeImmediately(node.target, configuration, node.camera);
             }
-            return this.drawObjectImmediately(node.target, configuration, node.camera);
+            return this.drawObjectImmediately(node.target, 'lights' in context ?
+                {...configuration, lights: context.lights} : configuration, node.camera);
         });
         if (['clear', 'sprite'].includes(node.drawKind)) return render;
         return this.trackFrameGraphDepthResource(render, context, node, node.target, previousResource);

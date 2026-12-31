@@ -423,6 +423,7 @@ const MovieAssetManagerObjectMethods = {
                 this.getStageSize(),
                 resolution
             ];
+            if (capture.lights) renderArguments.push(capture.lights);
             state.objectSource = this.runtime.renderer.prepareMovieSource({
                 kind: 'model', arguments: renderArguments, owner: target.id, resolution
             });
@@ -858,13 +859,14 @@ const MovieAssetManagerObjectMethods = {
             if (!model) return;
             const prepare = object => {
                 state.modelFrame = Math.max(1, toNumber(configuration.frame, 1));
-                finish({kind: 'model',
-                    arguments: [[{
-                        sourceObject: object,
-                        animationName: model.activeMotion,
-                        frame: state.modelFrame,
-                        transform: this.getObjectSceneTransform(target, configuration)
-                    }], camera, this.getStageSize(), BITMAP_RESOLUTION]});
+                const renderArguments = [[{
+                    sourceObject: object,
+                    animationName: model.activeMotion,
+                    frame: state.modelFrame,
+                    transform: this.getObjectSceneTransform(target, configuration)
+                }], camera, this.getStageSize(), BITMAP_RESOLUTION];
+                if (configuration.lights) renderArguments.push(configuration.lights);
+                finish({kind: 'model', arguments: renderArguments});
             };
             const record = this.modelObjects.get(model.assetId);
             if (record && record.object) return prepare(record.object);
@@ -872,7 +874,8 @@ const MovieAssetManagerObjectMethods = {
         }
     },
 
-    drawObject (target, configuration = {}, graphParent = null) {
+    drawObject (target, requestedConfiguration = {}, graphParent = null) {
+        const configuration = this.lights ? {...requestedConfiguration, lights: this.lights} : requestedConfiguration;
         if (this.enqueueFrameGraphDraw('object', target, configuration, graphParent)) return;
         return this.drawObjectImmediately(target, configuration);
     },

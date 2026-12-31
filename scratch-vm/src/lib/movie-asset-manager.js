@@ -11,6 +11,7 @@ import installMovieFrameGraphRenderer from './movie-frame-graph';
 
 import MovieAssetManagerAssets from './movie-asset-manager-assets';
 import MovieAssetManagerFrameGraph from './movie-asset-manager-frame-graph';
+import MovieAssetManagerLights from './movie-asset-manager-lights';
 import MovieAssetManagerMedia from './movie-asset-manager-media';
 import MovieAssetManagerModel from './movie-asset-manager-model';
 import MovieAssetManagerObject from './movie-asset-manager-object';
@@ -115,6 +116,7 @@ const installMethods = methods => {
     MovieAssetManagerRenderExport,
     MovieAssetManagerAssets,
     MovieAssetManagerModel,
+    MovieAssetManagerLights,
     MovieAssetManagerObject,
     MovieAssetManagerMedia,
     MovieAssetManagerTransform,
