@@ -576,4 +576,63 @@ describe('Objects block rows', () => {
         expect(typeof block.renderCompute_).toBe('function');
         expect(typeof block.renderDrawRight_).toBe('function');
     });
+
+    test('end at the last input of the widest row', () => {
+        const INPUT_VALUE = 1;
+        const SEP_SPACE_X = 8;
+        const PADDING = 8;
+        const ScratchBlocks = {
+            INPUT_VALUE,
+            BlockSvg: {
+                CORNER_RADIUS: 4,
+                INLINE_PADDING_Y: 4,
+                INPUT_AND_FIELD_MIN_X: 48,
+                SEP_SPACE_X,
+                STATEMENT_INPUT_EDGE_WIDTH: 0,
+                TOP_RIGHT_CORNER: '',
+                getAlignedCursor_: cursorX => cursorX
+            }
+        };
+        const makeInput = (name, fieldWidths, inputWidth) => ({
+            connection: inputWidth ? {
+                setOffsetInBlock: jest.fn(),
+                targetBlock: () => ({getHeightWidth: () => ({height: 32, width: inputWidth})}),
+                type: INPUT_VALUE
+            } : null,
+            fieldRow: fieldWidths.map(width => ({getSize: () => ({height: 16, width})})),
+            isVisible: () => true,
+            name,
+            type: inputWidth ? INPUT_VALUE : 5
+        });
+        const inputs = [
+            makeInput('NAME', [60], 0),
+            makeInput('PX', [60], 40),
+            makeInput('COLOR', [50], 40),
+            makeInput('INTENSITY', [70, 10], 40),
+            makeInput('SHADOW', [60, 10], 40)
+        ];
+        const inputPositions = {};
+        const block = {
+            computeInputHeight_: () => 32,
+            computeInputWidth_: () => 0,
+            computeRightEdge_: rightEdge => rightEdge,
+            createRowForInput_: () => Object.assign([], {height: 0, paddingEnd: PADDING, paddingStart: PADDING}),
+            getInput: name => inputs.find(input => input.name === name),
+            inputList: inputs,
+            previousConnection: {},
+            // Like ScratchBlocks, which leaves a gap after every field.
+            renderFields_: (fields, cursorX) => fields.reduce(
+                (x, field) => x + field.renderWidth + SEP_SPACE_X, cursorX
+            ),
+            renderInputShape_: (input, x) => {
+                inputPositions[input.name] = x;
+            },
+            width: 0
+        };
+        useObjectRows(ScratchBlocks, block, ['PX', 'COLOR']);
+        const rows = block.renderCompute_(0);
+        block.renderDrawRight_([], rows, 0);
+        expect(rows.map(row => row.length)).toEqual([1, 1, 3]);
+        expect(rows.rightEdge).toBe(inputPositions.SHADOW + 40 + PADDING);
+    });
 });

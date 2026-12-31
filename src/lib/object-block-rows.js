@@ -61,6 +61,8 @@ const makeObjectRowsRenderer = ScratchBlocks => function (iconWidth) {
         let cursorX = row.paddingStart + (rowIndex === 0 ? (block.RTL ? -iconWidth : iconWidth) : 0);
         for (const input of row) {
             cursorX += input.fieldWidth;
+            // renderFields_ leaves a gap after the last field too.
+            if (input.fieldRow.some(field => field.renderWidth)) cursorX += ScratchBlocks.BlockSvg.SEP_SPACE_X;
             if (input.type === ScratchBlocks.INPUT_VALUE) {
                 if (block.previousConnection) {
                     cursorX = Math.max(cursorX, ScratchBlocks.BlockSvg.INPUT_AND_FIELD_MIN_X);
