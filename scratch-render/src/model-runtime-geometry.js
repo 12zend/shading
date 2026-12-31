@@ -12,8 +12,7 @@ const DEFAULT_FOV = 2 * Math.atan((Math.max(DEFAULT_STAGE_WIDTH, DEFAULT_STAGE_H
     DEFAULT_FOCAL_LENGTH) * (180 / Math.PI);
 const DEFAULT_DEPTH = 480;
 const ROTATION_ORDERS = ['XYZ', 'XZY', 'YXZ', 'YZX', 'ZXY', 'ZYX'];
-// Keep the preview-oriented studio setup in one place. My Blocks Scene uses
-// the same values when Movie has not received an authored lighting block.
+// Lights the Movie walls, floors and boxes of a scene that has no light blocks. Models are not lit there.
 const STUDIO_LIGHTING = Object.freeze({
     hemisphere: Object.freeze({
         direction: Object.freeze({x: 0, y: 1, z: 0}),
@@ -27,9 +26,7 @@ const STUDIO_LIGHTING = Object.freeze({
     ])
 });
 const MMD_FRAME_RATE = 30;
-const POINT_SHADOW_MAP_SIZE = 256;
-const SPOT_SHADOW_MAP_SIZE = 512;
-const DEFAULT_SHADOW_FAR = 10000;
+const LIGHT_TYPES = ['ambient', 'directional', 'point', 'spot'];
 const TRANSPARENT_TEXTURE =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADElEQVR42mP4z8AAAAMBAQDJ' +
     'Pv/AAAAAAElFTkSuQmCC';
@@ -107,21 +104,31 @@ const clampLightValue = (value, min, max, fallback) => {
     return Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : fallback;
 };
 
+const normalizeLightPosition = (position, fallbackZ) => {
+    const limit = Number.MAX_SAFE_INTEGER;
+    return {
+        x: clampLightValue(position && position.x, -limit, limit, 0),
+        y: clampLightValue(position && position.y, -limit, limit, 0),
+        z: clampLightValue(position && position.z, -limit, limit, fallbackZ)
+    };
+};
+
+/**
+ * @param {object} light A light as the light blocks describe it.
+ * @returns {object} The light with every value present and in range. An intensity of 1 shows a surface that faces the
+ *     light in its own color, `angle` is the full angle of a spot light's cone in degrees, and a `radius` of 0 means
+ *     that the light does not get weaker with distance.
+ */
 const normalizeLight = light => ({
-    angle: clampLightValue(light && light.angle, 0.1, 90, 45),
+    angle: clampLightValue(light && light.angle, 0.1, 170, 60),
     color: light && light.color,
     intensity: clampLightValue(light && light.intensity, 0, Number.MAX_SAFE_INTEGER, 1),
-    position: {
-        x: clampLightValue(light && light.position && light.position.x, -Number.MAX_SAFE_INTEGER,
-            Number.MAX_SAFE_INTEGER, 0),
-        y: clampLightValue(light && light.position && light.position.y, -Number.MAX_SAFE_INTEGER,
-            Number.MAX_SAFE_INTEGER, 0),
-        z: clampLightValue(light && light.position && light.position.z, -Number.MAX_SAFE_INTEGER,
-            Number.MAX_SAFE_INTEGER, 0)
-    },
+    position: normalizeLightPosition(light && light.position, 0),
     radius: clampLightValue(light && light.radius, 0, Number.MAX_SAFE_INTEGER, 0),
     shadow: clampLightValue(light && light.shadow, 0, 1, 0),
-    type: light && light.type === 'spot' ? 'spot' : 'point'
+    softness: clampLightValue(light && light.softness, 0, 1, 0),
+    target: normalizeLightPosition(light && light.target, DEFAULT_DEPTH),
+    type: light && LIGHT_TYPES.includes(light.type) ? light.type : 'point'
 });
 
 const verticalFOVFromFocalLength = (focalLength, height) => (
@@ -453,15 +460,12 @@ export {
     DEFAULT_DEPTH,
     DEFAULT_FOCAL_LENGTH,
     DEFAULT_FOV,
-    DEFAULT_SHADOW_FAR,
     DEFAULT_STAGE_HEIGHT,
     DEFAULT_STAGE_WIDTH,
     MODEL_DISPLAY_SIZE,
     MODEL_RENDER_SIZE,
     MMD_FRAME_RATE,
-    POINT_SHADOW_MAP_SIZE,
     ROTATION_ORDERS,
-    SPOT_SHADOW_MAP_SIZE,
     STUDIO_LIGHTING,
     TEXTURE_MIME_TYPES,
     TRANSPARENT_TEXTURE,

@@ -8,15 +8,16 @@ import {
     createBuildingPrimitive,
     createImagePlane,
     disableFullyTransparentMaterials,
-    disableModelLighting,
     focalLengthFromFOV,
     fovFromFocalLength,
     moviePositionToThree,
     movieRotationToThreeQuaternion,
     normalizeLight,
+    prepareModelMaterials,
     projectPosition,
     resampleAnimationClip,
     restoreMMDBoneHierarchy,
+    setModelLighting,
     spritePlaneMatrix,
     verticalFOVFromFocalLength
 } from 'scratch-render/src/model-runtime';
@@ -140,22 +141,26 @@ describe('Movie 3D projection', () => {
         expect(Math.max(...uv.filter((value, index) => index % 2 === 1))).toBe(8);
     });
 
-    test('normalizes user light inputs and clamps fractional shadow strength', () => {
+    test('normalizes light values into the ranges a light can have', () => {
         expect(normalizeLight({
-            angle: 180,
+            angle: 300,
             color: '#ff8040',
             intensity: -2,
             position: {x: '10', y: 'invalid', z: 30},
             radius: -100,
             shadow: 1.5,
+            softness: 2,
+            target: {x: 5},
             type: 'spot'
         })).toEqual({
-            angle: 90,
+            angle: 170,
             color: '#ff8040',
             intensity: 0,
             position: {x: 10, y: 0, z: 30},
             radius: 0,
             shadow: 1,
+            softness: 1,
+            target: {x: 5, y: 0, z: 480},
             type: 'spot'
         });
         expect(normalizeLight({shadow: -1, type: 'unknown'})).toEqual(expect.objectContaining({
@@ -164,38 +169,104 @@ describe('Movie 3D projection', () => {
         }));
     });
 
-    test('splits a fractional shadow into shadowed and unshadowed GPU lights', () => {
-        const renderer = Object.create(ModelRenderer.prototype);
-        renderer.scene = new THREE.Scene();
-        renderer.renderer = {shadowMap: {enabled: false}};
-        renderer.lightObjects = [];
-        renderer.lightConfiguration = null;
-        renderer.usesShadows = false;
-        const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial());
-        renderer.currentObjects = [mesh];
+    describe('lights', () => {
+        const makeRenderer = objects => Object.assign(Object.create(ModelRenderer.prototype), {
+            currentObjects: objects,
+            lightObjects: [],
+            renderer: {shadowMap: {enabled: false}},
+            scene: new THREE.Scene(),
+            usesShadows: false
+        });
+        const makeModel = () => prepareModelMaterials(
+            new THREE.Mesh(new THREE.BoxGeometry(100, 100, 100), new THREE.MeshStandardMaterial())
+        );
+        const light = (type, values = {}) => ({
+            color: '#ffffff', intensity: 1, position: {x: 0, y: 100, z: 200}, shadow: 0, type, ...values
+        });
 
-        const lights = [{
-            color: '#ffffff',
-            intensity: 4,
-            position: {x: 0, y: 100, z: 200},
-            radius: 1000,
-            shadow: 0.25,
-            type: 'point'
-        }];
-        renderer.setLights(lights);
+        test('shade models and leave flat layers alone', () => {
+            const model = makeModel();
+            const plane = createImagePlane({width: 32, height: 32}, 16, 16);
+            const planeMaterials = plane.material.slice();
+            const renderer = makeRenderer([model, plane]);
 
-        const pointLights = renderer.lightObjects.filter(object => object.isPointLight);
-        expect(pointLights).toHaveLength(2);
-        expect(pointLights.find(light => light.castShadow).intensity).toBe(1);
-        expect(pointLights.find(light => !light.castShadow).intensity).toBe(3);
-        expect(renderer.renderer.shadowMap.enabled).toBe(true);
-        expect(mesh.castShadow).toBe(true);
-        expect(mesh.receiveShadow).toBe(true);
+            renderer.setLights([light('directional', {shadow: 1})]);
+            expect(model.material.isMeshStandardMaterial).toBe(true);
+            expect([model.castShadow, model.receiveShadow]).toEqual([true, true]);
+            expect(plane.material).toEqual(planeMaterials);
+            expect([plane.castShadow, plane.receiveShadow]).toEqual([false, false]);
 
-        renderer.setLights([]);
-        expect(renderer.renderer.shadowMap.enabled).toBe(false);
-        expect(mesh.castShadow).toBe(false);
-        expect(mesh.receiveShadow).toBe(false);
+            renderer.setLights(null);
+            expect(model.material.isMeshBasicMaterial).toBe(true);
+            expect([model.castShadow, model.receiveShadow]).toEqual([false, false]);
+        });
+
+        test('split a fractional shadow into shadowed and unshadowed GPU lights', () => {
+            const model = makeModel();
+            const renderer = makeRenderer([model]);
+            renderer.setLights([light('point', {intensity: 4, radius: 1000, shadow: 0.25})]);
+
+            expect(renderer.lightObjects).toHaveLength(2);
+            expect(renderer.lightObjects.find(object => object.castShadow).intensity).toBe(1);
+            expect(renderer.lightObjects.find(object => !object.castShadow).intensity).toBe(3);
+            expect(renderer.renderer.shadowMap.enabled).toBe(true);
+
+            renderer.setLights([light('point')]);
+            expect(renderer.lightObjects).toHaveLength(1);
+            expect(renderer.renderer.shadowMap.enabled).toBe(false);
+            expect(model.castShadow).toBe(false);
+        });
+
+        test('keep their GPU resources when a frame only moves them', () => {
+            const renderer = makeRenderer([]);
+            renderer.setLights([light('ambient'), light('spot', {shadow: 1, target: {x: 1, y: 2, z: 3}})]);
+            const [ambient, spot] = renderer.lightObjects;
+            const dispose = jest.spyOn(spot, 'dispose');
+
+            renderer.setLights([
+                light('ambient'), light('spot', {angle: 90, color: '#ff0000', position: {x: 7, y: 8, z: 9}, shadow: 1})
+            ]);
+            expect(renderer.lightObjects).toEqual([ambient, spot]);
+            expect(spot.position.toArray()).toEqual([7, 8, -9]);
+            expect(spot.angle).toBeCloseTo(Math.PI / 4);
+            expect(spot.color.getHex()).toBe(0xff0000);
+            expect(dispose).not.toHaveBeenCalled();
+
+            renderer.setLights([light('ambient'), light('point')]);
+            expect(renderer.lightObjects[1].isPointLight).toBe(true);
+            expect(dispose).toHaveBeenCalledTimes(1);
+            expect(renderer.scene.children).toEqual(renderer.lightObjects);
+        });
+
+        test('give only the first shadows a texture', () => {
+            const renderer = makeRenderer([]);
+            renderer.setLights([light('ambient', {shadow: 1})].concat(
+                Array.from({length: 6}, () => light('point', {shadow: 1}))
+            ));
+            expect(renderer.lightObjects).toHaveLength(7);
+            expect(renderer.lightObjects.map(object => object.castShadow))
+                .toEqual([false, true, true, true, true, false, false]);
+        });
+
+        test('cover the models with their shadow maps without turning', () => {
+            const model = makeModel();
+            model.position.set(300, 0, -480);
+            const renderer = makeRenderer([model]);
+            renderer.setLights([
+                light('directional', {position: {x: 0, y: 10, z: 480}, shadow: 1, target: {x: 0, y: 0, z: 480}})
+            ]);
+            // Drawing again with the same lights starts from where the first draw left them.
+            renderer.fitShadowCameras();
+            renderer.fitShadowCameras();
+
+            const [sun] = renderer.lightObjects;
+            const direction = sun.position.clone().sub(sun.target.position).normalize();
+            expect(direction.toArray()).toEqual([0, 1, 0]);
+            expect(sun.target.position.toArray()).toEqual([300, 0, -480]);
+            const modelRadius = Math.sqrt(3) * 50;
+            expect(sun.shadow.camera.right).toBeGreaterThan(modelRadius);
+            expect(sun.shadow.camera.right).toBeLessThan(modelRadius * 1.5);
+        });
     });
 
     test('reuses a cloned model hierarchy while only its transform changes', () => {
@@ -382,13 +453,18 @@ describe('Movie 3D projection', () => {
         expect(visibleMaterial.visible).toBe(true);
     });
 
-    test('renders imported model materials without lighting', () => {
+    test('gives imported model materials an unlit and a lit look', () => {
         const texture = new THREE.Texture();
+        const normalMap = new THREE.Texture();
         const shared = new THREE.MeshStandardMaterial({
             alphaTest: 0.5,
             color: 0x336699,
+            emissive: 0x112233,
             map: texture,
+            metalness: 1,
+            normalMap,
             opacity: 0.75,
+            roughness: 0.3,
             side: THREE.DoubleSide,
             transparent: true
         });
@@ -399,20 +475,52 @@ describe('Movie 3D projection', () => {
         const second = new THREE.Mesh(new THREE.BufferGeometry(), [phong, shared]);
         root.add(first, second);
 
-        expect(disableModelLighting(root)).toBe(root);
-
-        expect(first.material.isMeshBasicMaterial).toBe(true);
-        expect(first.material.name).toBe('skin');
-        expect(first.material.map).toBe(texture);
-        expect(first.material.color.getHex()).toBe(0x336699);
-        expect(first.material.opacity).toBe(0.75);
-        expect(first.material.transparent).toBe(true);
-        expect(first.material.alphaTest).toBe(0.5);
-        expect(first.material.side).toBe(THREE.DoubleSide);
+        expect(prepareModelMaterials(root)).toBe(root);
+        const unlit = first.material;
+        expect(unlit.isMeshBasicMaterial).toBe(true);
         expect(second.material[0].isMeshBasicMaterial).toBe(true);
         expect(second.material[0].color.getHex()).toBe(0xff0000);
         // Materials shared by several meshes stay shared after conversion.
-        expect(second.material[1]).toBe(first.material);
+        expect(second.material[1]).toBe(unlit);
+
+        const clone = root.clone(true);
+        setModelLighting(clone, true);
+        const lit = clone.children[0].material;
+        expect(lit.isMeshStandardMaterial).toBe(true);
+        expect(clone.children[1].material[1]).toBe(lit);
+        for (const material of [unlit, lit]) {
+            expect(material.name).toBe('skin');
+            expect(material.map).toBe(texture);
+            expect(material.color.getHex()).toBe(0x336699);
+            expect(material.opacity).toBe(0.75);
+            expect(material.transparent).toBe(true);
+            expect(material.alphaTest).toBe(0.5);
+            expect(material.side).toBe(THREE.DoubleSide);
+        }
+        expect(lit.emissive.getHex()).toBe(0x112233);
+        expect(lit.normalMap).toBe(normalMap);
+        expect(lit.roughness).toBe(0.3);
+        // A metal without surroundings to reflect would be black.
+        expect(lit.metalness).toBe(0);
+        expect(first.material).toBe(unlit);
+
+        setModelLighting(clone, false);
+        expect(clone.children[0].material).toBe(unlit);
+
+        const disposed = jest.fn();
+        lit.addEventListener('dispose', disposed);
+        normalMap.addEventListener('dispose', disposed);
+        unlit.dispose();
+        expect(disposed).toHaveBeenCalledTimes(2);
+    });
+
+    test('does not let the ambient color of MMD materials light the model', () => {
+        const mesh = new THREE.Mesh(
+            new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({emissive: 0x808080})
+        );
+        mesh.geometry.userData.MMD = {};
+        prepareModelMaterials(mesh);
+        expect(setModelLighting(mesh, true).material.emissive.getHex()).toBe(0);
     });
 
     test('binds MMD bone tracks to the skinned mesh before GLB export', () => {

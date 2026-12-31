@@ -102,46 +102,114 @@ const disableFullyTransparentMaterials = object => {
     return object;
 };
 
-// Imported 3D models are displayed with their authored colors and textures. Lights only affect Movie
-// primitives, so a model's appearance stays the same regardless of the scene's light blocks.
-const makeUnlitMaterial = material => {
-    if (!material || material.isMeshBasicMaterial || !material.isMaterial ||
-        material.isShaderMaterial || material.isRawShaderMaterial) return material;
-    const unlit = new THREE.MeshBasicMaterial({
-        alphaMap: material.alphaMap || null,
-        alphaTest: material.alphaTest,
-        blending: material.blending,
-        color: material.color && material.color.isColor ? material.color.clone() : new THREE.Color(0xffffff),
-        depthTest: material.depthTest,
-        depthWrite: material.depthWrite,
-        map: material.map || null,
-        opacity: material.opacity,
-        side: material.side,
-        transparent: material.transparent,
-        vertexColors: material.vertexColors,
-        visible: material.visible,
-        wireframe: Boolean(material.wireframe)
+// An imported model has two looks: its authored colors and textures without any shading, which is what a frame without
+// light blocks shows, and a lit one. Clones of the model share both, so the materials themselves carry the pairing.
+const materialPairs = new WeakMap();
+
+const isConvertibleMaterial = material => Boolean(material && material.isMaterial) &&
+    !material.isShaderMaterial && !material.isRawShaderMaterial;
+
+// The settings that both looks share.
+const getSurfaceParameters = material => ({
+    alphaMap: material.alphaMap || null,
+    alphaTest: material.alphaTest,
+    blending: material.blending,
+    color: material.color && material.color.isColor ? material.color.clone() : new THREE.Color(0xffffff),
+    depthTest: material.depthTest,
+    depthWrite: material.depthWrite,
+    map: material.map || null,
+    name: material.name,
+    opacity: material.opacity,
+    side: material.side,
+    transparent: material.transparent,
+    userData: {...material.userData},
+    vertexColors: material.vertexColors,
+    visible: material.visible,
+    wireframe: Boolean(material.wireframe)
+});
+
+const finiteOr = (value, fallback) => (Number.isFinite(value) ? value : fallback);
+
+const makeLitMaterial = (material, isMMD) => {
+    const lit = new THREE.MeshStandardMaterial({
+        ...getSurfaceParameters(material),
+        aoMap: material.aoMap || null,
+        aoMapIntensity: finiteOr(material.aoMapIntensity, 1),
+        flatShading: Boolean(material.flatShading),
+        // A metal shows only what it reflects, and a scene has no surroundings to reflect: it would be black. glTF
+        // files without a metalness, and those exported from other materials, are metals too.
+        metalness: 0,
+        normalMap: material.normalMap || null,
+        normalMapType: finiteOr(material.normalMapType, THREE.TangentSpaceNormalMap),
+        roughness: finiteOr(material.roughness, 1),
+        roughnessMap: material.roughnessMap || null
     });
-    unlit.name = material.name;
-    unlit.userData = {...material.userData};
-    return unlit;
+    if (material.normalScale) lit.normalScale.copy(material.normalScale);
+    // The MMD importer stores a material's ambient color as emission, which would light the model by itself.
+    if (material.emissive && !isMMD) {
+        lit.emissive.copy(material.emissive);
+        lit.emissiveIntensity = finiteOr(material.emissiveIntensity, 1);
+        lit.emissiveMap = material.emissiveMap || null;
+    }
+    return lit;
 };
 
-const disableModelLighting = object => {
-    const converted = new Map();
-    const convert = material => {
-        if (!converted.has(material)) converted.set(material, makeUnlitMaterial(material));
-        return converted.get(material);
+const makeMaterialPair = (material, isMMD) => {
+    const pair = {
+        lit: makeLitMaterial(material, isMMD),
+        unlit: new THREE.MeshBasicMaterial(getSurfaceParameters(material))
     };
+    materialPairs.set(pair.lit, pair);
+    materialPairs.set(pair.unlit, pair);
+    // disposeObject only reaches the material a mesh shows, which is the unlit one in a loaded model.
+    pair.unlit.addEventListener('dispose', () => {
+        ['aoMap', 'emissiveMap', 'normalMap', 'roughnessMap'].forEach(name => {
+            if (pair.lit[name]) pair.lit[name].dispose();
+        });
+        pair.lit.dispose();
+    });
+    return pair;
+};
+
+const mapObjectMaterials = (object, convert) => {
     object.traverse(child => {
         if (!child.isMesh || !child.material) return;
-        child.material = Array.isArray(child.material) ? child.material.map(convert) : convert(child.material);
-    });
-    converted.forEach((unlit, material) => {
-        if (unlit !== material) material.dispose();
+        child.material = Array.isArray(child.material) ?
+            child.material.map(material => convert(material, child)) : convert(child.material, child);
     });
     return object;
 };
+
+/**
+ * Give an imported model its two looks and show the unlit one.
+ * @param {THREE.Object3D} object The model.
+ * @returns {THREE.Object3D} The model.
+ */
+const prepareModelMaterials = object => {
+    const converted = new Map();
+    mapObjectMaterials(object, (material, mesh) => {
+        if (!isConvertibleMaterial(material)) return material;
+        if (!converted.has(material)) {
+            const isMMD = Boolean(mesh.geometry && mesh.geometry.userData.MMD);
+            converted.set(material, makeMaterialPair(material, isMMD).unlit);
+        }
+        return converted.get(material);
+    });
+    converted.forEach((unlit, material) => material.dispose());
+    return object;
+};
+
+/**
+ * Show the lit or the unlit look of a model. Other objects have no pair of looks and stay as they are.
+ * @param {THREE.Object3D} object A model, or a clone of one.
+ * @param {boolean} lit Whether lights shade the model.
+ * @returns {THREE.Object3D} The object.
+ */
+const setModelLighting = (object, lit) => mapObjectMaterials(object, material => {
+    const pair = materialPairs.get(material);
+    if (!pair) return material;
+    return lit ? pair.lit : pair.unlit;
+});
 
 const exportGLB = async (object, animations) => {
     const {GLTFExporter} = await loadLoaderModules();
@@ -382,8 +450,8 @@ const loadGLBObject = async data => {
     const gltf = await parseWithCallback(new GLTFLoader(), toArrayBuffer(data));
     gltf.scene.animations = gltf.animations || [];
     restoreMMDBoneHierarchy(gltf.scene);
-    disableModelLighting(gltf.scene);
     disableFullyTransparentMaterials(gltf.scene);
+    prepareModelMaterials(gltf.scene);
     return gltf.scene;
 };
 
@@ -470,10 +538,11 @@ export {
     cloneRenderableObject,
     convertModelToGLB,
     disableFullyTransparentMaterials,
-    disableModelLighting,
     findSkinnedMesh,
     getMMDAnimationHelperClass,
     loadGLBObject,
+    prepareModelMaterials,
     restoreMMDBoneHierarchy,
-    resampleAnimationClip
+    resampleAnimationClip,
+    setModelLighting
 };

@@ -1,12 +1,8 @@
 import * as THREE from 'three';
 
 import {
-    DEFAULT_DEPTH,
-    DEFAULT_SHADOW_FAR,
     MODEL_RENDER_SIZE,
     MMD_FRAME_RATE,
-    POINT_SHADOW_MAP_SIZE,
-    SPOT_SHADOW_MAP_SIZE,
     STUDIO_LIGHTING,
     degreesToEuler,
     modelScale,
@@ -18,7 +14,8 @@ import {
 import {
     cloneRenderableObject,
     findSkinnedMesh,
-    getMMDAnimationHelperClass
+    getMMDAnimationHelperClass,
+    setModelLighting
 } from './model-runtime-models';
 
 // Preview rendering and world rendering share one renderer instance. The class keeps GPU resources, cloned
@@ -26,6 +23,44 @@ import {
 // what actually changed.
 const scratchPreviewObjectRotation = new THREE.Quaternion();
 const scratchPreviewCameraRotation = new THREE.Quaternion();
+const scratchLightDirection = new THREE.Vector3();
+
+// Every shadow takes one of the 16 textures a material can read, and the model's own maps need the others.
+const MAX_SHADOW_LIGHTS = 4;
+// A point light has six maps of this size, one for each direction.
+const POINT_SHADOW_MAP_SIZE = 1024;
+const SHADOW_MAP_SIZE = 2048;
+
+const LIGHT_CLASSES = {
+    ambient: THREE.AmbientLight,
+    directional: THREE.DirectionalLight,
+    point: THREE.PointLight,
+    spot: THREE.SpotLight
+};
+
+/**
+ * The Three.js lights that make up the requested lights. A light with a partial shadow becomes one part that casts it
+ * and one that does not, so its shadow gets lighter while the lit side keeps its intensity.
+ * @param {Array<object>} lights Normalized lights.
+ * @returns {Array<object>} Parts: {castShadow, intensity, light}.
+ */
+const getLightParts = lights => {
+    const parts = [];
+    let shadowCount = 0;
+    for (const light of lights) {
+        const castsShadow = light.type !== 'ambient' && light.shadow > 0 && light.intensity > 0 &&
+            shadowCount < MAX_SHADOW_LIGHTS;
+        const shadowed = castsShadow ? light.intensity * light.shadow : 0;
+        if (castsShadow) {
+            shadowCount++;
+            parts.push({castShadow: true, intensity: shadowed, light});
+        }
+        if (light.intensity > shadowed) {
+            parts.push({castShadow: false, intensity: light.intensity - shadowed, light});
+        }
+    }
+    return parts;
+};
 
 class ModelRenderer {
     constructor (canvas) {
@@ -122,7 +157,6 @@ class ModelRenderer {
         this.camera.position.set(0, 0, 310);
         this.camera.lookAt(0, 0, 0);
         this.lightObjects = [];
-        this.lightConfiguration = {};
         this.usesShadows = false;
         this.setLights(null);
 
@@ -140,107 +174,143 @@ class ModelRenderer {
 
     // --- Lighting -------------------------------------------------------
 
-    clearLightObjects () {
-        (this.lightObjects || []).forEach(object => {
-            this.scene.remove(object);
-            if (object.shadow && object.shadow.map) object.shadow.map.dispose();
-        });
-        this.lightObjects = [];
+    removeLightObject (light) {
+        this.scene.remove(light);
+        if (light.target) this.scene.remove(light.target);
+        light.dispose();
     }
 
     addLightObject (light) {
         this.scene.add(light);
-        this.lightObjects.push(light);
-        if (light.target) {
-            this.scene.add(light.target);
-            this.lightObjects.push(light.target);
-        }
-    }
-
-    makeLight (configuration, intensity, castShadow) {
-        const color = new THREE.Color();
-        try {
-            color.set(configuration.color || 0xffffff);
-        } catch (error) {
-            color.set(0xffffff);
-        }
-        let light;
-        if (configuration.type === 'spot') {
-            light = new THREE.SpotLight(
-                color,
-                intensity,
-                configuration.radius,
-                THREE.MathUtils.degToRad(configuration.angle),
-                0.2,
-                2
-            );
-            light.target.position.set(0, 0, -DEFAULT_DEPTH);
-            light.shadow.mapSize.set(SPOT_SHADOW_MAP_SIZE, SPOT_SHADOW_MAP_SIZE);
-        } else {
-            light = new THREE.PointLight(color, intensity, configuration.radius, 2);
-            light.shadow.mapSize.set(POINT_SHADOW_MAP_SIZE, POINT_SHADOW_MAP_SIZE);
-        }
-        light.position.copy(moviePositionToThree(configuration.position));
-        light.castShadow = castShadow;
-        if (castShadow) {
-            light.shadow.bias = -0.0005;
-            light.shadow.normalBias = 0.5;
-            light.shadow.radius = 2;
-            light.shadow.camera.near = 0.5;
-            light.shadow.camera.far = Math.max(1, configuration.radius || DEFAULT_SHADOW_FAR);
-            light.shadow.camera.updateProjectionMatrix();
-        }
+        if (light.target) this.scene.add(light.target);
         return light;
     }
 
-    setObjectShadowState (object) {
+    clearLightObjects () {
+        (this.lightObjects || []).forEach(light => this.removeLightObject(light));
+        this.lightObjects = [];
+    }
+
+    makeLightObject ({castShadow, light}) {
+        const object = new LIGHT_CLASSES[light.type]();
+        object.castShadow = castShadow;
+        if (castShadow) {
+            const size = light.type === 'point' ? POINT_SHADOW_MAP_SIZE : SHADOW_MAP_SIZE;
+            object.shadow.mapSize.set(size, size);
+        }
+        return this.addLightObject(object);
+    }
+
+    updateLightObject (object, {intensity, light}) {
+        object.color.set(light.color || 0xffffff);
+        object.intensity = intensity;
+        if (light.type === 'ambient') return;
+        object.position.copy(moviePositionToThree(light.position));
+        if (object.target) object.target.position.copy(moviePositionToThree(light.target));
+        if (light.type === 'directional') return;
+        // In the light units Three.js uses by default (useLegacyLights), the intensity falls linearly to zero at the
+        // radius with this decay, and stays the same without a radius.
+        object.distance = light.radius;
+        object.decay = 1;
+        if (light.type === 'spot') {
+            object.angle = THREE.MathUtils.degToRad(light.angle / 2);
+            object.penumbra = light.softness;
+        }
+    }
+
+    // Shadows are between models. Flat layers are not lit, so they neither cast nor show one.
+    setObjectLighting (object) {
+        setModelLighting(object, Boolean(this.lightConfiguration));
         object.traverse(child => {
             if (!child.isMesh) return;
-            child.castShadow = this.usesShadows;
-            child.receiveShadow = this.usesShadows;
+            const hasShadows = this.usesShadows && !child.userData.movieStaticPlane;
+            child.castShadow = hasShadows;
+            child.receiveShadow = hasShadows;
         });
     }
 
+    /**
+     * Light the scene. Frames replace the lights they had, so Three.js lights (and their shadow maps) are kept when
+     * only their values change.
+     * @param {?Array<object>} requestedLights Lights, see normalizeLight. Without any, models show their own colors.
+     */
     setLights (requestedLights) {
-        if (this.lightConfiguration === requestedLights) return;
-        this.lightConfiguration = requestedLights;
-        this.clearLightObjects();
+        const lights = Array.isArray(requestedLights) && requestedLights.length ? requestedLights : null;
+        if (this.lightConfiguration === lights) return;
+        const hadLights = Boolean(this.lightConfiguration);
+        const usedShadows = this.usesShadows;
+        this.lightConfiguration = lights;
 
-        // A null configuration keeps existing projects and model previews using the original studio lighting.
-        if (Array.isArray(requestedLights)) {
-            const configurations = requestedLights.map(normalizeLight);
-            this.usesShadows = configurations.some(light => light.shadow > 0 && light.intensity > 0);
-            configurations.forEach(configuration => {
-                // Split a partially shadowed light into a shadow-casting and an unshadowed contribution. This
-                // keeps the lit intensity constant while making 0 fully unshadowed and 1 maximally dark.
-                const shadowedIntensity = configuration.intensity * configuration.shadow;
-                const unshadowedIntensity = configuration.intensity - shadowedIntensity;
-                if (unshadowedIntensity > 0) {
-                    this.addLightObject(this.makeLight(configuration, unshadowedIntensity, false));
-                }
-                if (shadowedIntensity > 0) {
-                    this.addLightObject(this.makeLight(configuration, shadowedIntensity, true));
-                }
+        if (lights) {
+            const parts = getLightParts(lights.map(normalizeLight));
+            if (!hadLights) this.clearLightObjects();
+            const previous = this.lightObjects;
+            this.lightObjects = parts.map((part, index) => {
+                const candidate = previous[index];
+                const reusable = candidate && candidate instanceof LIGHT_CLASSES[part.light.type] &&
+                    candidate.castShadow === part.castShadow;
+                if (candidate && !reusable) this.removeLightObject(candidate);
+                const object = reusable ? candidate : this.makeLightObject(part);
+                this.updateLightObject(object, part);
+                return object;
             });
+            previous.slice(parts.length).forEach(light => this.removeLightObject(light));
+            this.usesShadows = parts.some(part => part.castShadow);
         } else {
-            const studioHemisphere = STUDIO_LIGHTING.hemisphere;
-            this.addLightObject(new THREE.HemisphereLight(
-                studioHemisphere.skyColor,
-                studioHemisphere.groundColor,
-                studioHemisphere.intensity
-            ));
-            const studioKey = STUDIO_LIGHTING.directional[0];
-            const keyLight = new THREE.DirectionalLight(studioKey.color, studioKey.intensity);
-            keyLight.position.set(studioKey.position.x, studioKey.position.y, studioKey.position.z);
-            this.addLightObject(keyLight);
-            const studioFill = STUDIO_LIGHTING.directional[1];
-            const fillLight = new THREE.DirectionalLight(studioFill.color, studioFill.intensity);
-            fillLight.position.set(studioFill.position.x, studioFill.position.y, studioFill.position.z);
-            this.addLightObject(fillLight);
+            this.clearLightObjects();
+            const {directional, hemisphere} = STUDIO_LIGHTING;
+            this.lightObjects = [
+                new THREE.HemisphereLight(hemisphere.skyColor, hemisphere.groundColor, hemisphere.intensity)
+            ].concat(directional.map(({color, intensity, position}) => {
+                const light = new THREE.DirectionalLight(color, intensity);
+                light.position.set(position.x, position.y, position.z);
+                return light;
+            }));
+            this.lightObjects.forEach(light => this.addLightObject(light));
             this.usesShadows = false;
         }
         if (this.renderer.shadowMap) this.renderer.shadowMap.enabled = this.usesShadows;
-        (this.currentObjects || []).forEach(object => this.setObjectShadowState(object));
+        if (hadLights !== Boolean(lights) || usedShadows !== this.usesShadows) {
+            (this.currentObjects || []).forEach(object => this.setObjectLighting(object));
+        }
+    }
+
+    // Cover exactly the models with every shadow map, so shadows are as sharp for a small model as for a large one.
+    fitShadowCameras () {
+        const bounds = new THREE.Box3();
+        for (const object of this.currentObjects) {
+            if (!object.userData.movieStaticPlane) bounds.expandByObject(object);
+        }
+        if (bounds.isEmpty()) return;
+        const {center, radius: boundsRadius} = bounds.getBoundingSphere(new THREE.Sphere());
+        // Animated models can move out of the bounds of their rest pose.
+        const radius = Math.max(1, boundsRadius * 1.25);
+        for (const light of this.lightObjects) {
+            if (!light.castShadow) continue;
+            const {camera, mapSize} = light.shadow;
+            let near = 0;
+            let far = 2 * radius;
+            if (light.isDirectionalLight) {
+                // Only the direction of the light matters, so its position can move to where its shadow map starts.
+                const direction = scratchLightDirection.copy(light.position).sub(light.target.position);
+                if (direction.lengthSq() < 1e-12) direction.set(0, 0, 1);
+                direction.normalize();
+                light.target.position.copy(center);
+                light.position.copy(center).addScaledVector(direction, radius);
+                camera.left = camera.bottom = -radius;
+                camera.right = camera.top = radius;
+            } else {
+                const distance = light.position.distanceTo(center);
+                near = Math.max(0.5, distance - radius);
+                if (light.distance > 0) near = Math.min(near, light.distance / 2);
+                far = Math.max(near + 1, distance + radius);
+            }
+            camera.near = near;
+            camera.far = far;
+            camera.updateProjectionMatrix();
+            // About two texels of the shadow map, against surfaces shadowing themselves.
+            light.shadow.normalBias = 4 * radius / mapSize.x;
+        }
     }
 
     setOutputSize (width, height) {
@@ -419,7 +489,7 @@ class ModelRenderer {
                 this.currentSources[index] = item.sourceObject;
                 this.currentAnimationNames[index] = item.animationName;
                 this.scene.add(object);
-                this.setObjectShadowState(object);
+                this.setObjectLighting(object);
             }
             if (this.currentFrames[index] !== item.frame || !canReuse) {
                 this.applyAnimation(this.currentObjects[index], item.animationName, item.frame);
@@ -580,7 +650,10 @@ class ModelRenderer {
         this.camera.updateProjectionMatrix();
         this.camera.updateMatrixWorld(true);
 
-        if (this.usesShadows && this.renderer.shadowMap) this.renderer.shadowMap.needsUpdate = true;
+        if (this.usesShadows && this.renderer.shadowMap) {
+            this.fitShadowCameras();
+            this.renderer.shadowMap.needsUpdate = true;
+        }
         this.renderInstancedImagePlanes();
         return this.canvas;
     }

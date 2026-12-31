@@ -29,10 +29,11 @@ export {
     bindAnimationToMesh,
     convertModelToGLB,
     disableFullyTransparentMaterials,
-    disableModelLighting,
     loadGLBObject,
+    prepareModelMaterials,
     restoreMMDBoneHierarchy,
-    resampleAnimationClip
+    resampleAnimationClip,
+    setModelLighting
 } from './model-runtime-models';
 
 export {ModelRenderer} from './model-runtime-renderer';
