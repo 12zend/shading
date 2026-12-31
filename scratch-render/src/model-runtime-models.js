@@ -211,8 +211,21 @@ const setModelLighting = (object, lit) => mapObjectMaterials(object, material =>
     return lit ? pair.lit : pair.unlit;
 });
 
+// GLTFExporter writes the faces of a material as a range of the index. Without an index, or for a range without faces,
+// it writes the whole mesh in that material, which covers the other ones.
+const indexMaterialGroups = object => object.traverse(({geometry, material}) => {
+    if (!geometry || !Array.isArray(material)) return;
+    if (!geometry.index) {
+        const {count} = geometry.attributes.position;
+        const IndexArray = count > 65535 ? Uint32Array : Uint16Array;
+        geometry.setIndex(new THREE.BufferAttribute(new IndexArray(count).map((_, index) => index), 1));
+    }
+    geometry.groups = geometry.groups.filter(group => group.count > 0);
+});
+
 const exportGLB = async (object, animations) => {
     const {GLTFExporter} = await loadLoaderModules();
+    indexMaterialGroups(object);
     const exporter = new GLTFExporter();
     return new Promise((resolve, reject) => {
         exporter.parse(
@@ -538,6 +551,7 @@ export {
     cloneRenderableObject,
     convertModelToGLB,
     disableFullyTransparentMaterials,
+    exportGLB,
     findSkinnedMesh,
     getMMDAnimationHelperClass,
     loadGLBObject,

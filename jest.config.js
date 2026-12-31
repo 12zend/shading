@@ -49,6 +49,16 @@ module.exports = {
             'node-addons'
         ]
     },
+    // The model loaders and exporters of Three.js are only published as ES modules, and .babelrc does not reach them.
+    transform: {
+        '/node_modules/three/examples/jsm/.*\\.js$': ['babel-jest', {
+            presets: [['@babel/preset-env', {targets: {node: 'current'}}]]
+        }],
+        '\\.[jt]sx?$': 'babel-jest'
+    },
+    transformIgnorePatterns: [
+        '/node_modules/(?!three/examples/jsm/)'
+    ],
     modulePathIgnorePatterns: [
         '<rootDir>/.engine-cache/'
     ],

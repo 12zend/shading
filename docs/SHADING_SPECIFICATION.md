@@ -422,7 +422,7 @@ frame graph は Scene、Draw、Group、Composite、Transform ノードで構成�
 
 ### 7.2 モデル資産
 
-入力可能なモデル形式は `glb`、`pmx`、`fbx`、`obj`。OBJ の場合は対応する MTL とテクスチャを同時に扱う。PMX はモデルフォルダのテクスチャを解決する。読み込み後は内部で統一された GLB 資産として保持する。
+入力可能なモデル形式は `glb`、`pmx`、`fbx`、`obj`。OBJ の場合は対応する MTL とテクスチャを同時に扱う。PMX はモデルフォルダのテクスチャを解決する。1 つのメッシュに複数の素材があるときは、面ごとの素材を保つ。読み込み後は内部で統一された GLB 資産として保持する。
 
 モーション形式は `vmd` と `vpd`。
 
@@ -643,7 +643,7 @@ MovieAssetManager が扱う主要な project JSON key は次のとおり。
 | `scratch-vm/src/lib/simulation/` | シミュレーションの状態、キャッシュ、補間、ハッシュ、シード付き乱数、ランタイム |
 | `scratch-render/src/pen-fx/engine.js` | 時間サンプリングの蓄積バッファー（`beginAccumulation` / `accumulateLayer` / `endAccumulation`） |
 
-関連する検証コードは `test/unit/util/tutorial-blocks.test.js`、`test/unit/util/tutorial-steps.test.js`、`test/unit/components/shading-tutorial.test.jsx`、`test/unit/util/movie-project-roundtrip.test.js`、`test/unit/util/pen-fx-custom-shaders.test.js`、`test/unit/util/object-blocks.test.js`、`test/unit/util/lights.test.js`、`test/unit/util/movie-asset-manager.test.js`、`test/unit/components/timeline.test.jsx` にある。
+関連する検証コードは `test/unit/util/tutorial-blocks.test.js`、`test/unit/util/tutorial-steps.test.js`、`test/unit/components/shading-tutorial.test.jsx`、`test/unit/util/movie-project-roundtrip.test.js`、`test/unit/util/pen-fx-custom-shaders.test.js`、`test/unit/util/object-blocks.test.js`、`test/unit/util/lights.test.js`、`test/unit/util/model-conversion.test.js`、`test/unit/util/movie-asset-manager.test.js`、`test/unit/components/timeline.test.jsx` にある。
 
 ## 14. シミュレーション
 
